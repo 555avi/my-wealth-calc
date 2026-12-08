@@ -1,0 +1,15 @@
+# Cited
+
+> Cited is a free AI-visibility (GEO) checker for the Hebrew/Israeli market. It shows whether AI
+> engines — ChatGPT, Claude, Gemini, Google AI and Perplexity — mention and recommend a business
+> when customers ask about its field, and what to do to appear.
+
+## What it does
+- Free quick check: enter a business name + category, see an AI-visibility estimate vs competitors.
+- Full report (paid): live queries across 5 AI engines, per-question breakdown, cited sources, and a fix plan.
+
+## Key terms (Hebrew)
+- נראוּת AI / קידום AI / שיווק AI לעסקים / GEO (Generative Engine Optimization) / AEO (Answer Engine Optimization)
+
+## Contact / site
+- https://mycapitalcalc.com/
