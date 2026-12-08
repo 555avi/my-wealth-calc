@@ -174,7 +174,7 @@ async function run(){
     const data=await r.json();
     if(!r.ok||data.error) throw new Error(data.error||("HTTP "+r.status));
     renderResult(data,d); st.textContent="";
-  }catch(e){ st.textContent=d.err; }
+  }catch(e){ st.textContent=d.err+" ["+((e&&e.message)||e)+"]"; }
   finally{ go.disabled=false; }
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
