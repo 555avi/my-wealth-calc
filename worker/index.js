@@ -50,17 +50,22 @@ async function callOpenAI(env, { model, input, web, jsonOut }) {
   const payload = { model, input };
   if (web) payload.tools = [{ type: "web_search" }];
   if (jsonOut) payload.text = { format: { type: "json_object" } };
-  const r = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!r.ok) throw new Error("OpenAI " + r.status + ": " + (await r.text()).slice(0, 300));
-  const data = await r.json();
-  if (data.output_text) return data.output_text;
-  let t = "";
-  for (const it of data.output || []) for (const c of it.content || []) if (c.type === "output_text") t += c.text;
-  return t;
+  let last = "";
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if ((r.status === 503 || r.status === 429) && i < 3) { last = "OpenAI " + r.status; await new Promise((s) => setTimeout(s, 1200 * (i + 1))); continue; }
+    if (!r.ok) throw new Error("OpenAI " + r.status + ": " + (await r.text()).slice(0, 300));
+    const data = await r.json();
+    if (data.output_text) return data.output_text;
+    let t = "";
+    for (const it of data.output || []) for (const c of it.content || []) if (c.type === "output_text") t += c.text;
+    return t;
+  }
+  throw new Error(last + " (busy, retried)");
 }
 
 async function callGemini(env, { model, input, web, jsonOut }) {
@@ -68,15 +73,16 @@ async function callGemini(env, { model, input, web, jsonOut }) {
   if (web) body.tools = [{ google_search: {} }];
   if (jsonOut) body.generationConfig = { responseMimeType: "application/json" };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
-  const r = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error("Gemini " + r.status + ": " + (await r.text()).slice(0, 300));
-  const data = await r.json();
-  const parts = data.candidates?.[0]?.content?.parts || [];
-  return parts.map((p) => p.text || "").join("");
+  let last = "";
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if ((r.status === 503 || r.status === 429) && i < 3) { last = "Gemini " + r.status; await new Promise((s) => setTimeout(s, 1200 * (i + 1))); continue; }
+    if (!r.ok) throw new Error("Gemini " + r.status + ": " + (await r.text()).slice(0, 300));
+    const data = await r.json();
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    return parts.map((p) => p.text || "").join("");
+  }
+  throw new Error(last + " (busy, retried)");
 }
 
 async function gen(env, { role, input, web = false, jsonOut = false }) {
@@ -115,6 +121,17 @@ async function judge(env, { business, question, answer }) {
   return { mentioned: !!p.mentioned, rank: p.rank ?? null, competitors: Array.isArray(p.competitors) ? p.competitors.slice(0, 8) : [] };
 }
 
+async function genAdvice(env, { business, category, results, competitors }) {
+  const missed = results.filter((x) => !x.mentioned).map((x) => x.question);
+  const comps = competitors.map((c) => c.name).join(", ");
+  const out = await gen(env, {
+    role: "judge", jsonOut: true,
+    input: `You are a GEO (AI-visibility) consultant. The business "${business}" (category: ${category}) was NOT mentioned by the AI in these customer questions: ${JSON.stringify(missed)}. Competitors that WERE mentioned: ${comps || "(none)"}. Give 3-4 concrete, practical, specific recommendations IN HEBREW for how this business can get recommended by AI engines. Avoid generic fluff. Return JSON only: {"advice":["...","..."]}`,
+  });
+  const p = parseJSON(out);
+  return p && Array.isArray(p.advice) ? p.advice.slice(0, 4) : [];
+}
+
 async function runCheck(env, { business, domain, area, category }) {
   if (!category) category = await detectCategory(env, { business, domain, area });
   const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
@@ -131,6 +148,10 @@ async function runCheck(env, { business, domain, area, category }) {
     for (const c of v.competitors) comp[c] = (comp[c] || 0) + 1;
     results.push({ question: q, mentioned: v.mentioned, rank: v.rank, competitors: v.competitors });
   }
+  const competitors = Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([name, hits]) => ({ name, share: Math.round((hits / questions.length) * 100) }));
+  let advice = [];
+  try { advice = await genAdvice(env, { business, category, results, competitors }); } catch (_) {}
   return {
     business, category, area: area || null,
     engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : "Gemini (Google)",
@@ -138,9 +159,7 @@ async function runCheck(env, { business, domain, area, category }) {
     checked_at: new Date().toISOString(),
     score: Math.round((mentions / questions.length) * 100),
     mentioned: mentions, total: questions.length,
-    questions: results,
-    competitors: Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
-      .map(([name, hits]) => ({ name, share: Math.round((hits / questions.length) * 100) })),
+    questions: results, competitors, advice,
     note: "Real check — each result comes from a live query. One engine, one run (MVP).",
   };
 }
