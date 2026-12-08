@@ -1,27 +1,25 @@
 # Cited engine — deploy (Cloudflare Worker)
 
-Real AI-visibility check. Runs on Cloudflare Workers (free tier), same stack as NEWS-IQ.
+Real AI-visibility check. Free stack (Cloudflare Workers), same as NEWS-IQ.
+Two providers — start FREE with Gemini, flip to OpenAI later by changing one setting.
 
-## One-time
-1. Install wrangler: `npm i -g wrangler` and `wrangler login`.
-2. Set your OpenAI key as a secret (NOT in the repo):
-   `wrangler secret put OPENAI_API_KEY`
-3. In `wrangler.jsonc`, set `ENGINE_MODEL` / `JUDGE_MODEL` to models your key can access.
+## Provider A — Gemini (FREE, default)
+1. Get a free API key at Google AI Studio: https://aistudio.google.com/apikey
+2. Install wrangler + log in: `npm i -g wrangler` then `wrangler login`
+3. Set the key as a secret (never in the repo): `wrangler secret put GEMINI_API_KEY`
+4. `wrangler deploy`  → URL like https://cited-engine.<you>.workers.dev
+5. Test: `curl https://cited-engine.<you>.workers.dev/api/health`
 
-## Deploy
-`wrangler deploy`  → gives a URL like https://cited-engine.<you>.workers.dev
+## Provider B — OpenAI (paid, ready)
+Already wired. To switch:
+1. `wrangler secret put OPENAI_API_KEY`
+2. In `wrangler.jsonc` set `"PROVIDER": "openai"` (and OPENAI_*_MODEL to models your key has)
+3. `wrangler deploy`
 
-## Test
-- Health: `curl https://cited-engine.<you>.workers.dev/api/health`
-- Check:
-  `curl -X POST https://cited-engine.<you>.workers.dev/api/check -H "Content-Type: application/json" --data '{"business":"מרפאת שיניים אורתופ","domain":"example.co.il","area":"חיפה"}'`
-
-## Wire the site to it
-In the site's checker, POST to `/api/check` and render the returned `score`, `competitors`, `questions`.
+## Check (either provider)
+`curl -X POST https://cited-engine.<you>.workers.dev/api/check -H "Content-Type: application/json" --data '{"business":"מרפאת שיניים אורתופ","domain":"example.co.il","area":"חיפה"}'`
 
 ## Honest notes
-- This code was written but NOT executed in the build sandbox (it can't reach external APIs).
-  Validate it on your first `wrangler deploy` — the logic is complete; expect to adjust the
-  model names to whatever your account actually has.
-- MVP = one engine (OpenAI), 5 questions, 1 run. Add Claude/Gemini/Perplexity as more adapters.
-- Cost is per query — keep N_QUESTIONS modest while testing.
+- Not executed in the build sandbox (no external network there). Validate on first deploy;
+  adjust model names to whatever your account actually has.
+- Gemini grounding is free up to a daily quota — plenty for first tests. MVP: 1 engine, 5 questions, 1 run.
