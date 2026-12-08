@@ -1,0 +1,176 @@
+// Cited — AI visibility engine (Cloudflare Worker)
+// Real check: given a business + domain + area, detect the category, generate the questions
+// customers actually ask, query an AI engine LIVE, and detect whether the business is mentioned
+// vs competitors. Every number comes from a real query.
+//
+// Two providers, switch with PROVIDER:
+//   PROVIDER=gemini  (default, FREE tier) — secret: GEMINI_API_KEY
+//   PROVIDER=openai  (paid, ready)        — secret: OPENAI_API_KEY
+//
+// Optional vars (wrangler.jsonc): ALLOW_ORIGIN, N_QUESTIONS,
+//   GEMINI_ENGINE_MODEL, GEMINI_JUDGE_MODEL, OPENAI_ENGINE_MODEL, OPENAI_JUDGE_MODEL.
+//
+// MVP: one engine, 5 questions, 1 run. More engines slot in as adapters later.
+
+const D = {
+  PROVIDER: "gemini",
+  GEMINI_ENGINE_MODEL: "gemini-2.5-flash",
+  GEMINI_JUDGE_MODEL: "gemini-2.5-flash",
+  OPENAI_ENGINE_MODEL: "gpt-5.1",
+  OPENAI_JUDGE_MODEL: "gpt-5-mini",
+  ALLOW_ORIGIN: "https://mycapitalcalc.com",
+  N_QUESTIONS: 5,
+};
+const provider = (env) => (env.PROVIDER || D.PROVIDER).toLowerCase();
+const modelFor = (env, role) => {
+  const p = provider(env);
+  if (p === "openai") return role === "engine" ? (env.OPENAI_ENGINE_MODEL || D.OPENAI_ENGINE_MODEL) : (env.OPENAI_JUDGE_MODEL || D.OPENAI_JUDGE_MODEL);
+  return role === "engine" ? (env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL) : (env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL);
+};
+
+function cors(env) {
+  return {
+    "Access-Control-Allow-Origin": env.ALLOW_ORIGIN || D.ALLOW_ORIGIN,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  };
+}
+const json = (body, env, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors(env) } });
+
+function parseJSON(s) {
+  try { return JSON.parse(s); } catch (_) {}
+  const m = s && s.match(/\{[\s\S]*\}/);
+  if (m) { try { return JSON.parse(m[0]); } catch (_) {} }
+  return null;
+}
+
+// --- provider adapters ---------------------------------------------------
+async function callOpenAI(env, { model, input, web, jsonOut }) {
+  const payload = { model, input };
+  if (web) payload.tools = [{ type: "web_search" }];
+  if (jsonOut) payload.text = { format: { type: "json_object" } };
+  const r = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error("OpenAI " + r.status + ": " + (await r.text()).slice(0, 300));
+  const data = await r.json();
+  if (data.output_text) return data.output_text;
+  let t = "";
+  for (const it of data.output || []) for (const c of it.content || []) if (c.type === "output_text") t += c.text;
+  return t;
+}
+
+async function callGemini(env, { model, input, web, jsonOut }) {
+  const body = { contents: [{ parts: [{ text: input }] }] };
+  if (web) body.tools = [{ google_search: {} }];
+  if (jsonOut) body.generationConfig = { responseMimeType: "application/json" };
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error("Gemini " + r.status + ": " + (await r.text()).slice(0, 300));
+  const data = await r.json();
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  return parts.map((p) => p.text || "").join("");
+}
+
+async function gen(env, { role, input, web = false, jsonOut = false }) {
+  const model = modelFor(env, role);
+  return provider(env) === "openai"
+    ? callOpenAI(env, { model, input, web, jsonOut })
+    : callGemini(env, { model, input, web, jsonOut });
+}
+
+// --- pipeline ------------------------------------------------------------
+async function detectCategory(env, { business, domain, area }) {
+  const out = await gen(env, {
+    role: "judge", jsonOut: true,
+    input: `Classify this business for market research. Return JSON only: {"category":"<short category in Hebrew>"}.\nName: ${business}\nWebsite: ${domain || "(none)"}\nArea: ${area || "(unspecified)"}`,
+  });
+  return (parseJSON(out) || {}).category || business;
+}
+
+async function genQuestions(env, { category, area, n }) {
+  const out = await gen(env, {
+    role: "judge", jsonOut: true,
+    input: `A customer looking for "${category}"${area ? " in " + area : ""} asks an AI assistant for a recommendation. Write ${n} natural questions they'd ask, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"questions":["...","..."]}`,
+  });
+  const p = parseJSON(out);
+  return (p && Array.isArray(p.questions) ? p.questions : []).slice(0, n);
+}
+
+const askEngine = (env, question) => gen(env, { role: "engine", input: question, web: true });
+
+async function judge(env, { business, question, answer }) {
+  const out = await gen(env, {
+    role: "judge", jsonOut: true,
+    input: `Question: ${question}\n\nAI answer:\n${answer}\n\nIs the business "${business}" mentioned? Return JSON only: {"mentioned":true|false,"rank":<1-based position among businesses named, or null>,"competitors":["<other business names>"]}`,
+  });
+  const p = parseJSON(out) || {};
+  return { mentioned: !!p.mentioned, rank: p.rank ?? null, competitors: Array.isArray(p.competitors) ? p.competitors.slice(0, 8) : [] };
+}
+
+async function runCheck(env, { business, domain, area, category }) {
+  if (!category) category = await detectCategory(env, { business, domain, area });
+  const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
+  const questions = await genQuestions(env, { category, area, n });
+  if (!questions.length) throw new Error("could not generate questions");
+
+  const results = [];
+  const comp = {};
+  let mentions = 0;
+  for (const q of questions) {
+    const answer = await askEngine(env, q);
+    const v = await judge(env, { business, question: q, answer });
+    if (v.mentioned) mentions++;
+    for (const c of v.competitors) comp[c] = (comp[c] || 0) + 1;
+    results.push({ question: q, mentioned: v.mentioned, rank: v.rank, competitors: v.competitors });
+  }
+  return {
+    business, category, area: area || null,
+    engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : "Gemini (Google)",
+    model: modelFor(env, "engine"),
+    checked_at: new Date().toISOString(),
+    score: Math.round((mentions / questions.length) * 100),
+    mentioned: mentions, total: questions.length,
+    questions: results,
+    competitors: Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
+      .map(([name, hits]) => ({ name, share: Math.round((hits / questions.length) * 100) })),
+    note: "Real check — each result comes from a live query. One engine, one run (MVP).",
+  };
+}
+
+function keyMissing(env) {
+  return provider(env) === "openai" ? !env.OPENAI_API_KEY : !env.GEMINI_API_KEY;
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
+    const url = new URL(request.url);
+    if (url.pathname === "/api/health") return json({ ok: true, provider: provider(env), configured: !keyMissing(env) }, env);
+    if (url.pathname === "/api/check" && request.method === "POST") {
+      if (keyMissing(env)) return json({ error: `server not configured (missing key for provider '${provider(env)}')` }, env, 500);
+      let b;
+      try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
+      const business = (b.business || "").toString().trim();
+      if (!business) return json({ error: "business is required" }, env, 400);
+      try {
+        return json(await runCheck(env, {
+          business,
+          domain: (b.domain || "").toString().trim(),
+          area: (b.area || "").toString().trim(),
+          category: (b.category || "").toString().trim(),
+        }), env);
+      } catch (e) {
+        return json({ error: String((e && e.message) || e) }, env, 502);
+      }
+    }
+    return json({ error: "not found" }, env, 404);
+  },
+};

@@ -1,0 +1,14 @@
+{
+  "name": "cited-engine",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-11-01",
+  "vars": {
+    "PROVIDER": "gemini",
+    "ALLOW_ORIGIN": "https://mycapitalcalc.com",
+    "N_QUESTIONS": "5",
+    "GEMINI_ENGINE_MODEL": "gemini-2.5-flash",
+    "GEMINI_JUDGE_MODEL": "gemini-2.5-flash",
+    "OPENAI_ENGINE_MODEL": "gpt-5.1",
+    "OPENAI_JUDGE_MODEL": "gpt-5-mini"
+  }
+}
