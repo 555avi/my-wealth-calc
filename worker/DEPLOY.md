@@ -23,3 +23,16 @@ Already wired. To switch:
 - Not executed in the build sandbox (no external network there). Validate on first deploy;
   adjust model names to whatever your account actually has.
 - Gemini grounding is free up to a daily quota — plenty for first tests. MVP: 1 engine, 5 questions, 1 run.
+
+## Providers (switch with PROVIDER)
+- `gemini`     — Google AI Studio, free. Secret: GEMINI_API_KEY. (Currently 503-prone on flash-lite.)
+- `workersai`  — Cloudflare Workers AI. NO external key — uses the `ai` binding, free 10k neurons/day. Recommended default once deploy works (avoids the Gemini 503).
+- `openrouter` — one key, 200+ models incl. free open ones. Secret: OPENROUTER_API_KEY. Model e.g. `meta-llama/llama-3.3-70b-instruct:free`.
+- `openai`     — paid. Secret: OPENAI_API_KEY.
+
+To use Workers AI: set `"PROVIDER": "workersai"` in wrangler.jsonc (the `ai` binding is already declared) and deploy. No secret needed.
+To use OpenRouter: `wrangler secret put OPENROUTER_API_KEY`, set `"PROVIDER": "openrouter"`, deploy.
+
+## Next: store searches (sellable dataset) — Cloudflare D1
+Plan (free, native): `wrangler d1 create cited-db`, add a `d1_databases` binding, create a `checks` table,
+and INSERT each result in runCheck. Expose an aggregate /api/stats. Not yet wired — needs the deploy path working.
