@@ -1,5 +1,6 @@
 {
   "name": "cited-engine",
+  "account_id": "d5f04b67b40c6e23b356a6d6889ff15c",
   "main": "worker/index.js",
   "compatibility_date": "2025-11-01",
   "vars": {
