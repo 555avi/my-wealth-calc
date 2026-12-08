@@ -173,7 +173,16 @@ export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
-    if (url.pathname === "/api/health") return json({ ok: true, provider: provider(env), configured: !keyMissing(env) }, env);
+    if (url.pathname === "/api/health") return json({ ok: true, version: "v3", provider: provider(env), model: modelFor(env, "engine"), configured: !keyMissing(env) }, env);
+    if (url.pathname === "/api/models") {
+      if (keyMissing(env)) return json({ error: "no key" }, env, 500);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${env.GEMINI_API_KEY}`);
+        const d = await r.json();
+        const models = (d.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => (m.name || "").replace("models/", ""));
+        return json({ count: models.length, models }, env);
+      } catch (e) { return json({ error: String((e && e.message) || e) }, env, 502); }
+    }
     if (url.pathname === "/api/check" && request.method === "POST") {
       if (keyMissing(env)) return json({ error: `server not configured (missing key for provider '${provider(env)}')` }, env, 500);
       let b;
