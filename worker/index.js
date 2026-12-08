@@ -18,14 +18,22 @@ const D = {
   GEMINI_JUDGE_MODEL: "gemini-3.5-flash-lite",
   OPENAI_ENGINE_MODEL: "gpt-5.1",
   OPENAI_JUDGE_MODEL: "gpt-5-mini",
+  WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.1-8b-instruct",
+  WORKERSAI_JUDGE_MODEL: "@cf/meta/llama-3.1-8b-instruct",
+  OPENROUTER_ENGINE_MODEL: "meta-llama/llama-3.3-70b-instruct:free",
+  OPENROUTER_JUDGE_MODEL: "meta-llama/llama-3.3-70b-instruct:free",
   ALLOW_ORIGIN: "https://mycapitalcalc.com",
   N_QUESTIONS: 5,
 };
 const provider = (env) => (env.PROVIDER || D.PROVIDER).toLowerCase();
 const modelFor = (env, role) => {
-  const p = provider(env);
-  if (p === "openai") return role === "engine" ? (env.OPENAI_ENGINE_MODEL || D.OPENAI_ENGINE_MODEL) : (env.OPENAI_JUDGE_MODEL || D.OPENAI_JUDGE_MODEL);
-  return role === "engine" ? (env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL) : (env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL);
+  const pick = (a, b) => (role === "engine" ? a : b);
+  switch (provider(env)) {
+    case "openai": return pick(env.OPENAI_ENGINE_MODEL || D.OPENAI_ENGINE_MODEL, env.OPENAI_JUDGE_MODEL || D.OPENAI_JUDGE_MODEL);
+    case "workersai": return pick(env.WORKERSAI_ENGINE_MODEL || D.WORKERSAI_ENGINE_MODEL, env.WORKERSAI_JUDGE_MODEL || D.WORKERSAI_JUDGE_MODEL);
+    case "openrouter": return pick(env.OPENROUTER_ENGINE_MODEL || D.OPENROUTER_ENGINE_MODEL, env.OPENROUTER_JUDGE_MODEL || D.OPENROUTER_JUDGE_MODEL);
+    default: return pick(env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL, env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL);
+  }
 };
 
 function cors(env) {
@@ -85,11 +93,41 @@ async function callGemini(env, { model, input, web, jsonOut }) {
   throw new Error(last + " (busy, retried)");
 }
 
+// Cloudflare Workers AI — runs on the account's AI binding, no external key, free daily allocation.
+async function callWorkersAI(env, { model, input, jsonOut }) {
+  if (!env.AI) throw new Error("Workers AI binding missing");
+  const content = input + (jsonOut ? "\nReturn ONLY valid JSON, nothing else." : "");
+  const out = await env.AI.run(model, { messages: [{ role: "user", content }] });
+  return (out && (out.response || out.result || "")) || "";
+}
+
+// OpenRouter — one key, 200+ models (OpenAI-compatible).
+async function callOpenRouter(env, { model, input, jsonOut }) {
+  const body = { model, messages: [{ role: "user", content: input }] };
+  if (jsonOut) body.response_format = { type: "json_object" };
+  let last = "";
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + env.OPENROUTER_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if ((r.status === 503 || r.status === 429) && i < 3) { last = "OpenRouter " + r.status; await new Promise((s) => setTimeout(s, 1200 * (i + 1))); continue; }
+    if (!r.ok) throw new Error("OpenRouter " + r.status + ": " + (await r.text()).slice(0, 300));
+    const data = await r.json();
+    return data.choices?.[0]?.message?.content || "";
+  }
+  throw new Error(last + " (busy, retried)");
+}
+
 async function gen(env, { role, input, web = false, jsonOut = false }) {
   const model = modelFor(env, role);
-  return provider(env) === "openai"
-    ? callOpenAI(env, { model, input, web, jsonOut })
-    : callGemini(env, { model, input, web, jsonOut });
+  switch (provider(env)) {
+    case "openai": return callOpenAI(env, { model, input, web, jsonOut });
+    case "workersai": return callWorkersAI(env, { model, input, jsonOut });
+    case "openrouter": return callOpenRouter(env, { model, input, jsonOut });
+    default: return callGemini(env, { model, input, web, jsonOut });
+  }
 }
 
 // --- pipeline ------------------------------------------------------------
@@ -166,7 +204,12 @@ async function runCheck(env, { business, domain, area, category }) {
 }
 
 function keyMissing(env) {
-  return provider(env) === "openai" ? !env.OPENAI_API_KEY : !env.GEMINI_API_KEY;
+  switch (provider(env)) {
+    case "openai": return !env.OPENAI_API_KEY;
+    case "openrouter": return !env.OPENROUTER_API_KEY;
+    case "workersai": return !env.AI; // a binding, not a key
+    default: return !env.GEMINI_API_KEY;
+  }
 }
 
 export default {
