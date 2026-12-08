@@ -14,8 +14,8 @@
 
 const D = {
   PROVIDER: "gemini",
-  GEMINI_ENGINE_MODEL: "gemini-2.5-flash",
-  GEMINI_JUDGE_MODEL: "gemini-2.5-flash",
+  GEMINI_ENGINE_MODEL: "gemini-3.5-flash-lite",
+  GEMINI_JUDGE_MODEL: "gemini-3.5-flash-lite",
   OPENAI_ENGINE_MODEL: "gpt-5.1",
   OPENAI_JUDGE_MODEL: "gpt-5-mini",
   ALLOW_ORIGIN: "https://mycapitalcalc.com",
