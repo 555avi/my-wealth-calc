@@ -93,24 +93,20 @@ async function gen(env, { role, input, web = false, jsonOut = false }) {
 }
 
 // --- pipeline ------------------------------------------------------------
-async function detectCategory(env, { business, domain, area }) {
+async function planCheck(env, { business, domain, area, n }) {
   const out = await gen(env, {
     role: "judge", jsonOut: true,
-    input: `Classify this business for market research. Return JSON only: {"category":"<short category in Hebrew>"}.\nName: ${business}\nWebsite: ${domain || "(none)"}\nArea: ${area || "(unspecified)"}`,
+    input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}. 1) Identify its category (short, Hebrew). 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"category":"...","questions":["...","..."]}`,
   });
-  return (parseJSON(out) || {}).category || business;
+  const p = parseJSON(out) || {};
+  return { category: p.category || business, questions: (Array.isArray(p.questions) ? p.questions : []).slice(0, n) };
 }
 
-async function genQuestions(env, { category, area, n }) {
-  const out = await gen(env, {
-    role: "judge", jsonOut: true,
-    input: `A customer looking for "${category}"${area ? " in " + area : ""} asks an AI assistant for a recommendation. Write ${n} natural questions they'd ask, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"questions":["...","..."]}`,
-  });
-  const p = parseJSON(out);
-  return (p && Array.isArray(p.questions) ? p.questions : []).slice(0, n);
+// Ask the engine as an end user would. Try with web search; if that fails, fall back without it.
+async function askEngine(env, question) {
+  try { return await gen(env, { role: "engine", input: question, web: true }); }
+  catch (_) { return await gen(env, { role: "engine", input: question, web: false }); }
 }
-
-const askEngine = (env, question) => gen(env, { role: "engine", input: question, web: true });
 
 async function judge(env, { business, question, answer }) {
   const out = await gen(env, {
@@ -133,23 +129,28 @@ async function genAdvice(env, { business, category, results, competitors }) {
 }
 
 async function runCheck(env, { business, domain, area, category }) {
-  if (!category) category = await detectCategory(env, { business, domain, area });
   const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
-  const questions = await genQuestions(env, { category, area, n });
+  const plan = await planCheck(env, { business, domain, area, n });
+  if (!category) category = plan.category;
+  const questions = plan.questions;
   if (!questions.length) throw new Error("could not generate questions");
 
   const results = [];
   const comp = {};
-  let mentions = 0;
+  let mentions = 0, answered = 0;
   for (const q of questions) {
-    const answer = await askEngine(env, q);
-    const v = await judge(env, { business, question: q, answer });
-    if (v.mentioned) mentions++;
-    for (const c of v.competitors) comp[c] = (comp[c] || 0) + 1;
-    results.push({ question: q, mentioned: v.mentioned, rank: v.rank, competitors: v.competitors });
+    try {
+      const answer = await askEngine(env, q);
+      const v = await judge(env, { business, question: q, answer });
+      answered++;
+      if (v.mentioned) mentions++;
+      for (const c of v.competitors) comp[c] = (comp[c] || 0) + 1;
+      results.push({ question: q, mentioned: v.mentioned, rank: v.rank, competitors: v.competitors });
+    } catch (_) { /* one question failed; keep going */ }
   }
+  if (!answered) throw new Error("engine unavailable (all queries failed) — try again in a moment");
   const competitors = Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
-    .map(([name, hits]) => ({ name, share: Math.round((hits / questions.length) * 100) }));
+    .map(([name, hits]) => ({ name, share: Math.round((hits / answered) * 100) }));
   let advice = [];
   try { advice = await genAdvice(env, { business, category, results, competitors }); } catch (_) {}
   return {
@@ -157,10 +158,10 @@ async function runCheck(env, { business, domain, area, category }) {
     engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : "Gemini (Google)",
     model: modelFor(env, "engine"),
     checked_at: new Date().toISOString(),
-    score: Math.round((mentions / questions.length) * 100),
-    mentioned: mentions, total: questions.length,
+    score: Math.round((mentions / answered) * 100),
+    mentioned: mentions, total: answered,
     questions: results, competitors, advice,
-    note: "Real check — each result comes from a live query. One engine, one run (MVP).",
+    note: "Real check — each result comes from a live query.",
   };
 }
 
