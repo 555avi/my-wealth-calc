@@ -1,0 +1,11 @@
+{
+  "name": "cited-engine",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-11-01",
+  "vars": {
+    "ALLOW_ORIGIN": "https://mycapitalcalc.com",
+    "ENGINE_MODEL": "gpt-5.1",
+    "JUDGE_MODEL": "gpt-5-mini",
+    "N_QUESTIONS": "5"
+  }
+}
