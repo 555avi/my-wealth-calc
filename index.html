@@ -95,9 +95,11 @@
   <section class="box checker" id="checker" aria-labelledby="checkerTitle">
     <label for="biz" id="checkerTitle" data-i18n="bizLabel">שם העסק שלך + התחום</label>
     <div class="inrow">
-      <input id="biz" data-i18n-ph="bizPh" placeholder="לדוגמה: מרפאת שיניים אורתופ, חיפה" autocomplete="off" aria-describedby="checkerTitle">
+      <input id="biz" data-i18n-ph="bizPh" placeholder="לדוגמה: מרפאת שיניים אורתופ" autocomplete="off" aria-describedby="checkerTitle">
+      <input id="area" data-i18n-ph="areaPh" placeholder="אזור (לדוגמה: חיפה)" autocomplete="off" aria-label="area">
       <button class="btn" id="go" data-i18n="checkBtn">בדוק בחינם →</button>
     </div>
+    <div id="status" aria-live="polite" style="font-size:13px;color:var(--muted);margin-top:10px;min-height:18px"></div>
 
     <div class="result" id="res" aria-live="polite">
       <div class="scoreline">
@@ -105,7 +107,8 @@
         <div><div class="lbl" data-i18n="scoreLbl">ציון נראוּת AI</div><div class="lbl" id="verdict"></div></div>
       </div>
       <div class="cmp me"><div class="top"><span data-i18n="you">העסק שלך</span><span id="mePct">0%</span></div><div class="bar"><i id="meBar" style="width:0"></i></div></div>
-      <div class="cmp them"><div class="top"><span data-i18n="rival">המתחרה המוביל אצל ה-AI</span><span id="themPct">0%</span></div><div class="bar"><i id="themBar" style="width:0"></i></div></div>
+      <div class="cmp them"><div class="top"><span id="rivalLbl" data-i18n="rival">המתחרה המוביל אצל ה-AI</span><span id="themPct">0%</span></div><div class="bar"><i id="themBar" style="width:0"></i></div></div>
+      <div id="details"></div>
 
       <div class="cta">
         <p data-i18n="ctaText">רוצה את הדוח המלא — על 5 המנועים, אילו שאלות מפספסות אותך, ומה בדיוק לתקן?</p>
@@ -140,8 +143,8 @@
 
 <script>
 const I18N={
-  he:{skip:"דלג לבדיקה",h1:'האם <span class="hl">ChatGPT</span> ממליץ על העסק שלך — או על המתחרים?',sub:"לקוחות כבר לא מחפשים בגוגל. הם שואלים את ה-AI. בדוק בחינם אם העסק שלך מופיע בתשובות של ChatGPT, Claude, Gemini והחיפוש של גוגל — או שהמתחרים לוקחים את הלקוחות.",bizLabel:"שם העסק שלך + התחום",bizPh:"לדוגמה: מרפאת שיניים אורתופ, חיפה",checkBtn:"בדוק בחינם →",scoreLbl:"ציון נראוּת AI",you:"העסק שלך",rival:"המתחרה המוביל אצל ה-AI",ctaText:"רוצה את הדוח המלא — על 5 המנועים, אילו שאלות מפספסות אותך, ומה בדיוק לתקן?",emailPh:"האימייל שלך",sendBtn:"שלחו לי את הדוח",thanks:"תודה! הדוח המלא בדרך אליך.",whatTitle:"מה זה נראוּת AI, ולמה זה קריטי לעסק שלך ב-2027",whatBody:"היום, כשלקוח רוצה רואה חשבון, מרפאה או ספק, הוא שואל את ChatGPT או את Gemini — ומקבל תשובה אחת עם כמה שמות. אם העסק שלך לא ברשימה, הלקוח לא יודע שאתה קיים. נראוּת AI (באנגלית GEO) היא המידה שבה מנועי הבינה המלאכותית מזכירים וממליצים עליך כשלקוחות שואלים על התחום שלך.",faqTitle:"שאלות נפוצות",q1:"איך ChatGPT בוחר על מי להמליץ?",a1:"המנועים שואבים משמות שחוזרים במקורות שהם סומכים עליהם — אתרים מוכרים, ביקורות, דירוגים ותוכן ברור. מי שנוכח שם, מוזכר. מי שלא, נעלם.",q2:"איך בודקים אם ChatGPT ממליץ על העסק שלי?",a2:"שואלים את מנועי ה-AI את השאלות שהלקוחות שלך שואלים, ובודקים אם ואיך העסק מוזכר מול המתחרים. Cited עושה את זה אוטומטית, על פני חמישה מנועים.",q3:"איך משפרים נראוּת ב-AI?",a3:"יוצרים תוכן ברור שעונה על שאלות לקוחות, בונים נוכחות במקורות שה-AI שואב מהם, ועוקבים רציף. הצעד הראשון הוא לדעת איפה אתה עומד.",demoNote:"הבדיקה המהירה כאן היא הדגמה שממחישה את העיקרון. הדוח המלא מריץ שאילתות אמת מול המנועים ומחזיר נתונים מדויקים לעסק שלך.",footTag:"בדיקת נראוּת AI בעברית",privLink:"מדיניות פרטיות",termsLink:"תנאי שימוש",privTitle:"מדיניות פרטיות",privBody:"אנו אוספים את כתובת האימייל שאתה מזין רק כדי לשלוח לך את הדוח ולחזור אליך. איננו מוכרים מידע לצד שלישי. ניתן לבקש הסרה בכל עת. האתר עושה שימוש ב-Google AdSense, שעשוי להשתמש בעוגיות.",termsTitle:"תנאי שימוש",termsBody:"השירות ניתן כפי שהוא. תוצאות הבדיקה המהירה הן הערכה להמחשה בלבד ואינן מהוות ייעוץ.",v_low:"נמוך — ה-AI כמעט לא מזכיר אותך",v_mid:"בינוני — יש הרבה מה לשפר",v_ok:"סביר — אבל המתחרים לפניך"},
-  en:{skip:"Skip to checker",h1:'Does <span class="hl">ChatGPT</span> recommend your business — or your competitors?',sub:"Customers no longer search Google. They ask AI. Check for free whether your business shows up in ChatGPT, Claude, Gemini and Google AI answers — or whether competitors are taking the customers.",bizLabel:"Your business name + category",bizPh:"e.g. Orthodontics clinic, Boston",checkBtn:"Check free →",scoreLbl:"AI visibility score",you:"Your business",rival:"Top competitor in AI answers",ctaText:"Want the full report — across 5 engines, which questions miss you, and exactly what to fix?",emailPh:"Your email",sendBtn:"Send me the report",thanks:"Thanks! Your full report is on its way.",whatTitle:"What is AI visibility, and why it's critical for your business in 2027",whatBody:"Today, when a customer wants an accountant, a clinic or a supplier, they ask ChatGPT or Gemini — and get one answer with a few names. If your business isn't on that list, the customer doesn't know you exist. AI visibility (GEO) is how often AI engines mention and recommend you when customers ask about your field.",faqTitle:"Frequently asked questions",q1:"How does ChatGPT choose who to recommend?",a1:"Engines draw on names that recur in sources they trust — known sites, reviews, ratings and clear content. Those present get mentioned. Those absent disappear.",q2:"How do I check if ChatGPT recommends my business?",a2:"You ask the AI engines the questions your customers ask, and check whether and how your business is mentioned versus competitors. Cited does this automatically across five engines.",q3:"How do I improve AI visibility?",a3:"Create clear content that answers customer questions, build presence in the sources AI pulls from, and track continuously. The first step is knowing where you stand.",demoNote:"The quick check here is a demo that illustrates the principle. The full report runs live queries against the engines and returns accurate data for your business.",footTag:"AI visibility checker",privLink:"Privacy Policy",termsLink:"Terms of Use",privTitle:"Privacy Policy",privBody:"We collect the email you enter only to send your report and follow up. We do not sell data to third parties. You may request removal at any time. This site uses Google AdSense, which may use cookies to serve ads.",termsTitle:"Terms of Use",termsBody:"The service is provided as is. Quick-check results are an illustrative estimate and do not constitute advice.",v_low:"Low — AI barely mentions you",v_mid:"Medium — lots to improve",v_ok:"Decent — but competitors are ahead"}
+  he:{skip:"דלג לבדיקה",h1:'האם <span class="hl">ChatGPT</span> ממליץ על העסק שלך — או על המתחרים?',sub:"לקוחות כבר לא מחפשים בגוגל. הם שואלים את ה-AI. בדוק בחינם אם העסק שלך מופיע בתשובות של ChatGPT, Claude, Gemini והחיפוש של גוגל — או שהמתחרים לוקחים את הלקוחות.",bizLabel:"שם העסק שלך + התחום",bizPh:"לדוגמה: מרפאת שיניים אורתופ, חיפה",checkBtn:"בדוק בחינם →",scoreLbl:"ציון נראוּת AI",you:"העסק שלך",rival:"המתחרה המוביל אצל ה-AI",ctaText:"רוצה את הדוח המלא — על 5 המנועים, אילו שאלות מפספסות אותך, ומה בדיוק לתקן?",emailPh:"האימייל שלך",sendBtn:"שלחו לי את הדוח",thanks:"תודה! הדוח המלא בדרך אליך.",whatTitle:"מה זה נראוּת AI, ולמה זה קריטי לעסק שלך ב-2027",whatBody:"היום, כשלקוח רוצה רואה חשבון, מרפאה או ספק, הוא שואל את ChatGPT או את Gemini — ומקבל תשובה אחת עם כמה שמות. אם העסק שלך לא ברשימה, הלקוח לא יודע שאתה קיים. נראוּת AI (באנגלית GEO) היא המידה שבה מנועי הבינה המלאכותית מזכירים וממליצים עליך כשלקוחות שואלים על התחום שלך.",faqTitle:"שאלות נפוצות",q1:"איך ChatGPT בוחר על מי להמליץ?",a1:"המנועים שואבים משמות שחוזרים במקורות שהם סומכים עליהם — אתרים מוכרים, ביקורות, דירוגים ותוכן ברור. מי שנוכח שם, מוזכר. מי שלא, נעלם.",q2:"איך בודקים אם ChatGPT ממליץ על העסק שלי?",a2:"שואלים את מנועי ה-AI את השאלות שהלקוחות שלך שואלים, ובודקים אם ואיך העסק מוזכר מול המתחרים. Cited עושה את זה אוטומטית, על פני חמישה מנועים.",q3:"איך משפרים נראוּת ב-AI?",a3:"יוצרים תוכן ברור שעונה על שאלות לקוחות, בונים נוכחות במקורות שה-AI שואב מהם, ועוקבים רציף. הצעד הראשון הוא לדעת איפה אתה עומד.",demoNote:"הבדיקה המהירה בודקת מנוע אחד (Gemini) בזמן אמת — תוצאה אמיתית. הדוח המלא מכסה 5 מנועים ונותן תוכנית תיקון.",footTag:"בדיקת נראוּת AI בעברית",privLink:"מדיניות פרטיות",termsLink:"תנאי שימוש",privTitle:"מדיניות פרטיות",privBody:"אנו אוספים את כתובת האימייל שאתה מזין רק כדי לשלוח לך את הדוח ולחזור אליך. איננו מוכרים מידע לצד שלישי. ניתן לבקש הסרה בכל עת. האתר עושה שימוש ב-Google AdSense, שעשוי להשתמש בעוגיות.",termsTitle:"תנאי שימוש",termsBody:"השירות ניתן כפי שהוא. תוצאות הבדיקה המהירה הן הערכה להמחשה בלבד ואינן מהוות ייעוץ.",v_low:"נמוך — ה-AI כמעט לא מזכיר אותך",v_mid:"בינוני — יש הרבה מה לשפר",v_ok:"סביר — אבל המתחרים לפניך",checking:"בודק מול ה-AI... זה לוקח כ-20–40 שניות ⏳",err:"אופס, הבדיקה נכשלה. נסו שוב בעוד רגע.",areaPh:"אזור (לדוגמה: חיפה)",rivalNamed:"המתחרה המוביל: ",alsoSeen:"הופיעו גם:",engineLine:"נבדק מול",mentionsWord:"אזכורים"},
+  en:{skip:"Skip to checker",h1:'Does <span class="hl">ChatGPT</span> recommend your business — or your competitors?',sub:"Customers no longer search Google. They ask AI. Check for free whether your business shows up in ChatGPT, Claude, Gemini and Google AI answers — or whether competitors are taking the customers.",bizLabel:"Your business name + category",bizPh:"e.g. Orthodontics clinic, Boston",checkBtn:"Check free →",scoreLbl:"AI visibility score",you:"Your business",rival:"Top competitor in AI answers",ctaText:"Want the full report — across 5 engines, which questions miss you, and exactly what to fix?",emailPh:"Your email",sendBtn:"Send me the report",thanks:"Thanks! Your full report is on its way.",whatTitle:"What is AI visibility, and why it's critical for your business in 2027",whatBody:"Today, when a customer wants an accountant, a clinic or a supplier, they ask ChatGPT or Gemini — and get one answer with a few names. If your business isn't on that list, the customer doesn't know you exist. AI visibility (GEO) is how often AI engines mention and recommend you when customers ask about your field.",faqTitle:"Frequently asked questions",q1:"How does ChatGPT choose who to recommend?",a1:"Engines draw on names that recur in sources they trust — known sites, reviews, ratings and clear content. Those present get mentioned. Those absent disappear.",q2:"How do I check if ChatGPT recommends my business?",a2:"You ask the AI engines the questions your customers ask, and check whether and how your business is mentioned versus competitors. Cited does this automatically across five engines.",q3:"How do I improve AI visibility?",a3:"Create clear content that answers customer questions, build presence in the sources AI pulls from, and track continuously. The first step is knowing where you stand.",demoNote:"The quick check runs one engine (Gemini) live — a real result. The full report covers 5 engines and gives a fix plan.",footTag:"AI visibility checker",privLink:"Privacy Policy",termsLink:"Terms of Use",privTitle:"Privacy Policy",privBody:"We collect the email you enter only to send your report and follow up. We do not sell data to third parties. You may request removal at any time. This site uses Google AdSense, which may use cookies to serve ads.",termsTitle:"Terms of Use",termsBody:"The service is provided as is. Quick-check results are an illustrative estimate and do not constitute advice.",v_low:"Low — AI barely mentions you",v_mid:"Medium — lots to improve",v_ok:"Decent — but competitors are ahead",checking:"Checking against AI... takes ~20–40s ⏳",err:"Oops, the check failed. Try again in a moment.",areaPh:"Area (e.g. Boston)",rivalNamed:"Top competitor: ",alsoSeen:"Also seen:",engineLine:"Checked on",mentionsWord:"mentions"}
 };
 let LANG="he";
 function applyLang(l){
@@ -157,24 +160,42 @@ document.getElementById("langBtn").onclick=()=>applyLang(LANG==="he"?"en":"he");
 if(new URLSearchParams(location.search).get("lang")==="en")applyLang("en");
 
 function toggleLegal(id){const e=document.getElementById(id);e.classList.toggle("show");if(e.classList.contains("show"))e.scrollIntoView({behavior:"smooth",block:"center"});}
-function hash(s){let h=0;for(let i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))>>>0;}return h;}
-function run(){
-  const v=document.getElementById('biz').value.trim();
-  if(!v){document.getElementById('biz').focus();return;}
-  const d=I18N[LANG],h=hash(v);
-  const me=12+(h%34),them=58+(h>>5)%30;
+const WORKER="https://cited-engine.555666r0.workers.dev/api/check";
+async function run(){
+  const biz=document.getElementById('biz').value.trim();
+  if(!biz){document.getElementById('biz').focus();return;}
+  const area=document.getElementById('area').value.trim();
+  const d=I18N[LANG], st=document.getElementById('status'), go=document.getElementById('go');
+  go.disabled=true; st.textContent=d.checking; document.getElementById('details').innerHTML="";
+  try{
+    const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({business:biz,area})});
+    const data=await r.json();
+    if(!r.ok||data.error) throw new Error(data.error||("HTTP "+r.status));
+    renderResult(data,d); st.textContent="";
+  }catch(e){ st.textContent=d.err; }
+  finally{ go.disabled=false; }
+}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function renderResult(data,d){
   document.getElementById('res').classList.add('show');
-  document.getElementById('verdict').textContent=me<25?d.v_low:me<40?d.v_mid:d.v_ok;
-  document.getElementById('mePct').textContent=me+'%';
-  document.getElementById('themPct').textContent=them+'%';
-  let c=0;const t=setInterval(()=>{c+=2;if(c>=me){c=me;clearInterval(t);}
-    document.getElementById('scoreNum').textContent=c;
-    document.getElementById('meBar').style.width=(c/them*100)+'%';},18);
-  setTimeout(()=>{document.getElementById('themBar').style.width='100%';},120);
+  const score=data.score||0;
+  const top=(data.competitors&&data.competitors[0])||null;
+  const themPct=top?Math.max(top.share,score+1):Math.max(score+10,100);
+  const maxv=Math.max(score,themPct,1);
+  document.getElementById('verdict').textContent=score<25?d.v_low:score<40?d.v_mid:d.v_ok;
+  document.getElementById('scoreNum').textContent=score;
+  document.getElementById('mePct').textContent=score+'%';
+  document.getElementById('meBar').style.width=(score/maxv*100)+'%';
+  document.getElementById('rivalLbl').textContent=top?(d.rivalNamed+top.name):d.rival;
+  document.getElementById('themPct').textContent=top?top.share+'%':'—';
+  document.getElementById('themBar').style.width=(themPct/maxv*100)+'%';
+  const rows=(data.questions||[]).map(x=>`<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:13px"><span style="color:${x.mentioned?'var(--good)':'var(--bad)'};font-weight:700">${x.mentioned?'✓':'✗'}</span> ${esc(x.question)}${x.competitors&&x.competitors.length?`<div style="color:var(--muted);font-size:12px;margin-top:2px">${d.alsoSeen} ${esc(x.competitors.join(', '))}</div>`:''}</div>`).join('');
+  document.getElementById('details').innerHTML=`<div style="margin-top:14px">${rows}</div><div style="color:var(--muted);font-size:12px;margin-top:10px">${d.engineLine} ${esc(data.engine||'')} · ${data.mentioned}/${data.total} ${d.mentionsWord}</div>`;
   document.getElementById('res').scrollIntoView({behavior:'smooth',block:'center'});
 }
 document.getElementById('go').onclick=run;
 document.getElementById('biz').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
+document.getElementById('area').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
 document.getElementById('send').onclick=()=>{
   const e=document.getElementById('email').value.trim();
   if(!e||!e.includes('@')){document.getElementById('email').focus();return;}
