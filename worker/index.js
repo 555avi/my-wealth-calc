@@ -47,8 +47,10 @@ const json = (body, env, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors(env) } });
 
 function parseJSON(s) {
+  if (s && typeof s === "object") return s;        // already parsed by the provider
+  if (typeof s !== "string") return null;
   try { return JSON.parse(s); } catch (_) {}
-  const m = s && s.match(/\{[\s\S]*\}/);
+  const m = s.match(/\{[\s\S]*\}/);
   if (m) { try { return JSON.parse(m[0]); } catch (_) {} }
   return null;
 }
@@ -98,7 +100,10 @@ async function callWorkersAI(env, { model, input, jsonOut }) {
   if (!env.AI) throw new Error("Workers AI binding missing");
   const content = input + (jsonOut ? "\nReturn ONLY valid JSON, nothing else." : "");
   const out = await env.AI.run(model, { messages: [{ role: "user", content }] });
-  return (out && (out.response || out.result || "")) || "";
+  const resp = out && (out.response ?? out.result ?? out.output_text);
+  if (typeof resp === "string") return resp;
+  if (resp != null) return JSON.stringify(resp);
+  return typeof out === "string" ? out : JSON.stringify(out || "");
 }
 
 // OpenRouter — one key, 200+ models (OpenAI-compatible).
