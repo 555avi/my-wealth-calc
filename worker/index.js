@@ -175,7 +175,7 @@ async function runCheck(env, { business, domain, area, category }) {
 
   const results = [];
   const comp = {};
-  let mentions = 0, answered = 0;
+  let mentions = 0, answered = 0, lastErr = "";
   for (const q of questions) {
     try {
       const answer = await askEngine(env, q);
@@ -184,9 +184,9 @@ async function runCheck(env, { business, domain, area, category }) {
       if (v.mentioned) mentions++;
       for (const c of v.competitors) comp[c] = (comp[c] || 0) + 1;
       results.push({ question: q, mentioned: v.mentioned, rank: v.rank, competitors: v.competitors });
-    } catch (_) { /* one question failed; keep going */ }
+    } catch (e) { lastErr = String((e && e.message) || e); }
   }
-  if (!answered) throw new Error("engine unavailable (all queries failed) — try again in a moment");
+  if (!answered) throw new Error("all queries failed: " + lastErr);
   const competitors = Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
     .map(([name, hits]) => ({ name, share: Math.round((hits / answered) * 100) }));
   let advice = [];
