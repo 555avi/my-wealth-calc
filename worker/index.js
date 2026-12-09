@@ -207,9 +207,16 @@ async function runCheck(env, { business, domain, area, category }) {
     .map(([name, hits]) => ({ name, share: Math.round((hits / answered) * 100) }));
   let advice = [];
   try { advice = await genAdvice(env, { business, category, results, competitors }); } catch (_) {}
+  if (!advice.length) {
+    advice = [
+      "פרסמו באתר דף שאלות-תשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.",
+      "חזקו נוכחות בביקורות ובדירוגים במקורות שה-AI שואב מהם (גוגל, אתרי תחום מובילים).",
+      "ודאו ששם, כתובת וטלפון שלכם עקביים בכל המקומות ברשת — זה עוזר ל-AI לזהות אתכם כישות אחת.",
+    ];
+  }
   return {
     business, category, area: area || null,
-    engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : "Gemini (Google)",
+    engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : provider(env) === "workersai" ? "Cloudflare AI (Llama)" : provider(env) === "openrouter" ? "OpenRouter" : "Gemini (Google)",
     model: modelFor(env, "engine"),
     checked_at: new Date().toISOString(),
     score: Math.round((mentions / answered) * 100),
