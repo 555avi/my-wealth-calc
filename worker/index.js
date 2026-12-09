@@ -136,10 +136,24 @@ async function gen(env, { role, input, web = false, jsonOut = false }) {
 }
 
 // --- pipeline ------------------------------------------------------------
-async function planCheck(env, { business, domain, area, n }) {
+// Actually read the business's website so the check reflects what it really does.
+async function fetchSite(domain) {
+  if (!domain) return "";
+  let url = domain.trim();
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  try {
+    const r = await fetch(url, { headers: { "User-Agent": "CitedBot/1.0 (+https://mycapitalcalc.com)" } });
+    if (!r.ok) return "";
+    let html = await r.text();
+    html = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
+    return html.slice(0, 1800);
+  } catch (_) { return ""; }
+}
+
+async function planCheck(env, { business, domain, area, n, siteText }) {
   const out = await gen(env, {
     role: "judge", jsonOut: true,
-    input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}. 1) Identify its category (short, Hebrew). 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"category":"...","questions":["...","..."]}`,
+    input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""} 1) Identify its category (short, Hebrew), based on the website content if given. 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"category":"...","questions":["...","..."]}`,
   });
   const p = parseJSON(out) || {};
   const category = p.category || business;
@@ -184,7 +198,8 @@ async function genAdvice(env, { business, category, results, competitors }) {
 
 async function runCheck(env, { business, domain, area, category }) {
   const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
-  const plan = await planCheck(env, { business, domain, area, n });
+  const siteText = await fetchSite(domain);
+  const plan = await planCheck(env, { business, domain, area, n, siteText });
   if (!category) category = plan.category;
   const questions = plan.questions;
   if (!questions.length) throw new Error("could not generate questions");
@@ -222,6 +237,7 @@ async function runCheck(env, { business, domain, area, category }) {
     score: Math.round((mentions / answered) * 100),
     mentioned: mentions, total: answered,
     questions: results, competitors, advice,
+    site_read: !!siteText,
     note: "Real check — each result comes from a live query.",
   };
 }

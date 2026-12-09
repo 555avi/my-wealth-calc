@@ -7,7 +7,7 @@
   "vars": {
     "PROVIDER": "workersai",
     "ALLOW_ORIGIN": "https://mycapitalcalc.com",
-    "N_QUESTIONS": "4",
+    "N_QUESTIONS": "6",
     "GEMINI_ENGINE_MODEL": "gemini-3.5-flash-lite",
     "GEMINI_JUDGE_MODEL": "gemini-3.5-flash-lite",
     "OPENAI_ENGINE_MODEL": "gpt-5.1",
