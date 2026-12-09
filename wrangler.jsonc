@@ -5,7 +5,7 @@
   "compatibility_date": "2025-11-01",
   "ai": { "binding": "AI" },
   "vars": {
-    "PROVIDER": "gemini",
+    "PROVIDER": "workersai",
     "ALLOW_ORIGIN": "https://mycapitalcalc.com",
     "N_QUESTIONS": "4",
     "GEMINI_ENGINE_MODEL": "gemini-3.5-flash-lite",
