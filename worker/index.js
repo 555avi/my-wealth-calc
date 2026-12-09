@@ -18,8 +18,8 @@ const D = {
   GEMINI_JUDGE_MODEL: "gemini-3.5-flash-lite",
   OPENAI_ENGINE_MODEL: "gpt-5.1",
   OPENAI_JUDGE_MODEL: "gpt-5-mini",
-  WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
-  WORKERSAI_JUDGE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
+  WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.1-8b-instruct-fp8",
+  WORKERSAI_JUDGE_MODEL: "@cf/meta/llama-3.1-8b-instruct-fp8",
   OPENROUTER_ENGINE_MODEL: "meta-llama/llama-3.3-70b-instruct:free",
   OPENROUTER_JUDGE_MODEL: "meta-llama/llama-3.3-70b-instruct:free",
   ALLOW_ORIGIN: "https://mycapitalcalc.com",
@@ -142,7 +142,13 @@ async function planCheck(env, { business, domain, area, n }) {
     input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}. 1) Identify its category (short, Hebrew). 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"category":"...","questions":["...","..."]}`,
   });
   const p = parseJSON(out) || {};
-  return { category: p.category || business, questions: (Array.isArray(p.questions) ? p.questions : []).slice(0, n) };
+  const category = p.category || business;
+  let qs = Array.isArray(p.questions) ? p.questions.filter((x) => typeof x === "string" && x.trim()) : [];
+  if (!qs.length) {
+    const loc = area ? " " + area : "";
+    qs = [`${category} מומלץ${loc}`, `הכי טוב ${category}${loc}`, `${category} מומלץ לעסק`, `איך בוחרים ${category}`, `${category} אמין${loc}`];
+  }
+  return { category, questions: qs.slice(0, n) };
 }
 
 // Ask the engine as an end user would. Try with web search; if that fails, fall back without it.
@@ -156,8 +162,13 @@ async function judge(env, { business, question, answer }) {
     role: "judge", jsonOut: true,
     input: `Question: ${question}\n\nAI answer:\n${answer}\n\nIs the business "${business}" mentioned? Return JSON only: {"mentioned":true|false,"rank":<1-based position among businesses named, or null>,"competitors":["<other business names>"]}`,
   });
-  const p = parseJSON(out) || {};
-  return { mentioned: !!p.mentioned, rank: p.rank ?? null, competitors: Array.isArray(p.competitors) ? p.competitors.slice(0, 8) : [] };
+  const p = parseJSON(out);
+  if (p && typeof p.mentioned === "boolean") {
+    return { mentioned: p.mentioned, rank: p.rank ?? null, competitors: Array.isArray(p.competitors) ? p.competitors.slice(0, 8) : [] };
+  }
+  // fallback when the model didn't return clean JSON: substring check on the answer
+  const mentioned = typeof answer === "string" && business && answer.toLowerCase().includes(business.toLowerCase());
+  return { mentioned: !!mentioned, rank: null, competitors: [] };
 }
 
 async function genAdvice(env, { business, category, results, competitors }) {
