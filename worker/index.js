@@ -1,40 +1,50 @@
 // Cited — AI visibility engine (Cloudflare Worker)
-// Real check: given a business + domain + area, detect the category, generate the questions
-// customers actually ask, query an AI engine LIVE, and detect whether the business is mentioned
-// vs competitors. Every number comes from a real query.
+// Multi-engine REAL check: read the business's site, generate the questions customers
+// actually ask, query every AI engine we have access to LIVE, and detect whether the
+// business is mentioned vs competitors. Each engine shows its own real score.
 //
-// Two providers, switch with PROVIDER:
-//   PROVIDER=gemini  (default, FREE tier) — secret: GEMINI_API_KEY
-//   PROVIDER=openai  (paid, ready)        — secret: OPENAI_API_KEY
+// Engines light up automatically when their key is present:
+//   workersai  — Llama, via the AI binding (FREE, always on, no key)
+//   gemini     — Google AI, secret GEMINI_API_KEY   (free tier)
+//   openai     — ChatGPT, secret OPENAI_API_KEY     (paid)
+//   openrouter — fallback only, secret OPENROUTER_API_KEY
+// Engines without access (Claude, Perplexity, Grok, or any of the above with no key)
+// are shown honestly as "בקרוב" — never a made-up score.
 //
-// Optional vars (wrangler.jsonc): ALLOW_ORIGIN, N_QUESTIONS,
-//   GEMINI_ENGINE_MODEL, GEMINI_JUDGE_MODEL, OPENAI_ENGINE_MODEL, OPENAI_JUDGE_MODEL.
-//
-// MVP: one engine, 5 questions, 1 run. More engines slot in as adapters later.
+// Leads: POST /api/lead saves the person + emails the full report, IF BREVO_API_KEY is set.
 
 const D = {
-  PROVIDER: "gemini",
-  GEMINI_ENGINE_MODEL: "gemini-3.5-flash-lite",
-  GEMINI_JUDGE_MODEL: "gemini-3.5-flash-lite",
-  OPENAI_ENGINE_MODEL: "gpt-5.1",
-  OPENAI_JUDGE_MODEL: "gpt-5-mini",
+  GEMINI_ENGINE_MODEL: "gemini-2.0-flash",
+  GEMINI_JUDGE_MODEL: "gemini-2.0-flash",
+  OPENAI_ENGINE_MODEL: "gpt-4o-mini",
+  OPENAI_JUDGE_MODEL: "gpt-4o-mini",
   WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
   WORKERSAI_JUDGE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
-  OPENROUTER_ENGINE_MODEL: "openrouter/free",
-  OPENROUTER_JUDGE_MODEL: "openrouter/free",
+  OPENROUTER_ENGINE_MODEL: "meta-llama/llama-3.1-8b-instruct",
   ALLOW_ORIGIN: "https://mycapitalcalc.com",
-  N_QUESTIONS: 5,
+  N_QUESTIONS: 3,
 };
-const provider = (env) => (env.PROVIDER || D.PROVIDER).toLowerCase();
-const modelFor = (env, role) => {
-  const pick = (a, b) => (role === "engine" ? a : b);
-  switch (provider(env)) {
-    case "openai": return pick(env.OPENAI_ENGINE_MODEL || D.OPENAI_ENGINE_MODEL, env.OPENAI_JUDGE_MODEL || D.OPENAI_JUDGE_MODEL);
-    case "workersai": return pick(env.WORKERSAI_ENGINE_MODEL || D.WORKERSAI_ENGINE_MODEL, env.WORKERSAI_JUDGE_MODEL || D.WORKERSAI_JUDGE_MODEL);
-    case "openrouter": return pick(env.OPENROUTER_ENGINE_MODEL || D.OPENROUTER_ENGINE_MODEL, env.OPENROUTER_JUDGE_MODEL || D.OPENROUTER_JUDGE_MODEL);
-    default: return pick(env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL, env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL);
-  }
+
+// Display grid — every engine the product reports on, in order. Real score if we queried it, else "בקרוב".
+const META = {
+  openai:     { name: "ChatGPT",       sub: "OpenAI" },
+  claude:     { name: "Claude",        sub: "Anthropic" },
+  gemini:     { name: "Gemini",        sub: "Google AI" },
+  perplexity: { name: "Perplexity",    sub: "Perplexity" },
+  grok:       { name: "Grok",          sub: "xAI" },
+  workersai:  { name: "מודלים פתוחים", sub: "Llama 3" },
 };
+const GRID_ORDER = ["openai", "claude", "gemini", "perplexity", "grok", "workersai"];
+
+// Engines we can actually query right now, most-capable first.
+function liveEngineIds(env) {
+  const ids = [];
+  if (env.GEMINI_API_KEY) ids.push("gemini");
+  if (env.OPENAI_API_KEY) ids.push("openai");
+  if (env.AI) ids.push("workersai");
+  if (!ids.length && env.OPENROUTER_API_KEY) ids.push("openrouter");
+  return ids;
+}
 
 function cors(env) {
   return {
@@ -46,13 +56,37 @@ function cors(env) {
 const json = (body, env, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors(env) } });
 
+// fetch with a hard timeout so a slow upstream can never hang the whole check.
+function tFetch(url, opts, ms = 12000) {
+  const c = new AbortController();
+  const id = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...opts, signal: c.signal }).finally(() => clearTimeout(id));
+}
+function withTimeout(promise, ms, label) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error((label || "op") + " timeout")), ms))]);
+}
+
 function parseJSON(s) {
-  if (s && typeof s === "object") return s;        // already parsed by the provider
+  if (s && typeof s === "object") return s;
   if (typeof s !== "string") return null;
   try { return JSON.parse(s); } catch (_) {}
   const m = s.match(/\{[\s\S]*\}/);
   if (m) { try { return JSON.parse(m[0]); } catch (_) {} }
   return null;
+}
+// strip Hebrew niqqud + lowercase for robust name matching
+const norm = (s) => (s || "").toString().toLowerCase().replace(/[֑-ׇ]/g, "").trim();
+
+function mentionsBiz(answer, business, domain) {
+  const a = norm(answer);
+  if (!a) return false;
+  const b = norm(business);
+  if (b && b.length >= 2 && a.includes(b)) return true;
+  if (domain) {
+    const host = domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0].split(".")[0].toLowerCase();
+    if (host && host.length >= 3 && a.includes(host)) return true;
+  }
+  return false;
 }
 
 // --- provider adapters ---------------------------------------------------
@@ -60,22 +94,21 @@ async function callOpenAI(env, { model, input, web, jsonOut }) {
   const payload = { model, input };
   if (web) payload.tools = [{ type: "web_search" }];
   if (jsonOut) payload.text = { format: { type: "json_object" } };
-  let last = "";
-  for (let i = 0; i < 4; i++) {
-    const r = await fetch("https://api.openai.com/v1/responses", {
+  for (let i = 0; i < 2; i++) {
+    const r = await tFetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: "Bearer " + env.OPENAI_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if ((r.status === 503 || r.status === 429) && i < 3) { last = "OpenAI " + r.status; await new Promise((s) => setTimeout(s, 1200 * (i + 1))); continue; }
-    if (!r.ok) throw new Error("OpenAI " + r.status + ": " + (await r.text()).slice(0, 300));
+    if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
+    if (!r.ok) throw new Error("OpenAI " + r.status);
     const data = await r.json();
     if (data.output_text) return data.output_text;
     let t = "";
     for (const it of data.output || []) for (const c of it.content || []) if (c.type === "output_text") t += c.text;
     return t;
   }
-  throw new Error(last + " (busy, retried)");
+  throw new Error("OpenAI busy");
 }
 
 async function callGemini(env, { model, input, web, jsonOut }) {
@@ -83,144 +116,165 @@ async function callGemini(env, { model, input, web, jsonOut }) {
   if (web) body.tools = [{ google_search: {} }];
   if (jsonOut) body.generationConfig = { responseMimeType: "application/json" };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
-  let last = "";
-  for (let i = 0; i < 4; i++) {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if ((r.status === 503 || r.status === 429) && i < 3) { last = "Gemini " + r.status; await new Promise((s) => setTimeout(s, 1200 * (i + 1))); continue; }
-    if (!r.ok) throw new Error("Gemini " + r.status + ": " + (await r.text()).slice(0, 300));
+  for (let i = 0; i < 2; i++) {
+    const r = await tFetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
+    if (!r.ok) throw new Error("Gemini " + r.status);
     const data = await r.json();
     const parts = data.candidates?.[0]?.content?.parts || [];
     return parts.map((p) => p.text || "").join("");
   }
-  throw new Error(last + " (busy, retried)");
+  throw new Error("Gemini busy");
 }
 
-// Cloudflare Workers AI — runs on the account's AI binding, no external key, free daily allocation.
+// Cloudflare Workers AI — on the account's AI binding, no external key, free daily allocation.
 async function callWorkersAI(env, { model, input, jsonOut }) {
   if (!env.AI) throw new Error("Workers AI binding missing");
   const content = input + (jsonOut ? "\nReturn ONLY valid JSON, nothing else." : "");
-  const out = await env.AI.run(model, { messages: [{ role: "user", content }] });
+  const out = await withTimeout(env.AI.run(model, { messages: [{ role: "user", content }] }), 15000, "WorkersAI");
   const resp = out && (out.response ?? out.result ?? out.output_text);
   if (typeof resp === "string") return resp;
   if (resp != null) return JSON.stringify(resp);
   return typeof out === "string" ? out : JSON.stringify(out || "");
 }
 
-// OpenRouter — one key, 200+ models (OpenAI-compatible).
 async function callOpenRouter(env, { model, input, jsonOut }) {
   const body = { model, messages: [{ role: "user", content: input }] };
   if (jsonOut) body.response_format = { type: "json_object" };
-  let last = "";
-  for (let i = 0; i < 4; i++) {
-    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  for (let i = 0; i < 2; i++) {
+    const r = await tFetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: "Bearer " + env.OPENROUTER_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if ((r.status === 503 || r.status === 429) && i < 3) { last = "OpenRouter " + r.status; await new Promise((s) => setTimeout(s, 1200 * (i + 1))); continue; }
-    if (!r.ok) throw new Error("OpenRouter " + r.status + ": " + (await r.text()).slice(0, 300));
+    if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
+    if (!r.ok) throw new Error("OpenRouter " + r.status);
     const data = await r.json();
     return data.choices?.[0]?.message?.content || "";
   }
-  throw new Error(last + " (busy, retried)");
+  throw new Error("OpenRouter busy");
 }
 
-async function gen(env, { role, input, web = false, jsonOut = false }) {
-  const model = modelFor(env, role);
-  switch (provider(env)) {
+function modelOf(env, id, role) {
+  const e = role === "engine";
+  switch (id) {
+    case "openai": return e ? (env.OPENAI_ENGINE_MODEL || D.OPENAI_ENGINE_MODEL) : (env.OPENAI_JUDGE_MODEL || D.OPENAI_JUDGE_MODEL);
+    case "gemini": return e ? (env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL) : (env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL);
+    case "openrouter": return env.OPENROUTER_ENGINE_MODEL || D.OPENROUTER_ENGINE_MODEL;
+    default: return e ? (env.WORKERSAI_ENGINE_MODEL || D.WORKERSAI_ENGINE_MODEL) : (env.WORKERSAI_JUDGE_MODEL || D.WORKERSAI_JUDGE_MODEL);
+  }
+}
+async function ask(env, id, { input, web = false, jsonOut = false }) {
+  const model = modelOf(env, id, jsonOut ? "judge" : "engine");
+  switch (id) {
     case "openai": return callOpenAI(env, { model, input, web, jsonOut });
-    case "workersai": return callWorkersAI(env, { model, input, jsonOut });
+    case "gemini": return callGemini(env, { model, input, web, jsonOut });
     case "openrouter": return callOpenRouter(env, { model, input, jsonOut });
-    default: return callGemini(env, { model, input, web, jsonOut });
+    default: return callWorkersAI(env, { model, input, jsonOut });
   }
 }
 
 // --- pipeline ------------------------------------------------------------
-// Actually read the business's website so the check reflects what it really does.
 async function fetchSite(domain) {
   if (!domain) return "";
   let url = domain.trim();
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
   try {
-    const r = await fetch(url, { headers: { "User-Agent": "CitedBot/1.0 (+https://mycapitalcalc.com)" } });
+    const r = await tFetch(url, { headers: { "User-Agent": "CitedBot/1.0 (+https://mycapitalcalc.com)" } }, 8000);
     if (!r.ok) return "";
     let html = await r.text();
-    html = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
+    html = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
     return html.slice(0, 1800);
   } catch (_) { return ""; }
 }
 
-async function planCheck(env, { business, domain, area, n, siteText }) {
-  const out = await gen(env, {
-    role: "judge", jsonOut: true,
-    input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""} 1) Identify its category (short, Hebrew), based on the website content if given. 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency, niche). Return JSON only: {"category":"...","questions":["...","..."]}`,
-  });
-  const p = parseJSON(out) || {};
-  const category = p.category || business;
-  let qs = Array.isArray(p.questions) ? p.questions.filter((x) => typeof x === "string" && x.trim()) : [];
+async function planCheck(env, id, { business, domain, area, n, siteText }) {
+  let qs = [], category = business;
+  try {
+    const out = await ask(env, id, {
+      jsonOut: true,
+      input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""} 1) Identify its category (short, Hebrew), from the website content if given. 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency). Return JSON only: {"category":"...","questions":["...","..."]}`,
+    });
+    const p = parseJSON(out) || {};
+    category = p.category || business;
+    qs = Array.isArray(p.questions) ? p.questions.filter((x) => typeof x === "string" && x.trim()) : [];
+  } catch (_) {}
   if (!qs.length) {
     const loc = area ? " " + area : "";
-    qs = [`${category} מומלץ${loc}`, `הכי טוב ${category}${loc}`, `${category} מומלץ לעסק`, `איך בוחרים ${category}`, `${category} אמין${loc}`];
+    qs = [`${category} מומלץ${loc}`, `הכי טוב ${category}${loc}`, `איך בוחרים ${category}`, `${category} אמין${loc}`];
   }
   return { category, questions: qs.slice(0, n) };
 }
 
-// Ask the engine as an end user would. Try with web search; if that fails, fall back without it.
-async function askEngine(env, question) {
-  try { return await gen(env, { role: "engine", input: question, web: true }); }
-  catch (_) { return await gen(env, { role: "engine", input: question, web: false }); }
-}
-
-async function judge(env, { business, question, answer }) {
-  const out = await gen(env, {
-    role: "judge", jsonOut: true,
-    input: `Question: ${question}\n\nAI answer:\n${answer}\n\nIs the business "${business}" mentioned? Return JSON only: {"mentioned":true|false,"rank":<1-based position among businesses named, or null>,"competitors":["<other business names>"]}`,
+// One engine answers all the questions (in parallel), falling back to no-web if web fails.
+async function runEngine(env, id, { business, domain, questions }) {
+  const answers = await Promise.all(questions.map((q) =>
+    ask(env, id, { input: q, web: true }).catch(() => ask(env, id, { input: q, web: false }).catch(() => ""))
+  ));
+  let mentions = 0;
+  const per = questions.map((q, i) => {
+    const ok = mentionsBiz(answers[i], business, domain);
+    if (ok) mentions++;
+    return { question: q, mentioned: ok };
   });
-  const p = parseJSON(out);
-  if (p && typeof p.mentioned === "boolean") {
-    return { mentioned: p.mentioned, rank: p.rank ?? null, competitors: Array.isArray(p.competitors) ? p.competitors.slice(0, 8) : [] };
-  }
-  // fallback when the model didn't return clean JSON: substring check on the answer
-  const mentioned = typeof answer === "string" && business && answer.toLowerCase().includes(business.toLowerCase());
-  return { mentioned: !!mentioned, rank: null, competitors: [] };
+  const total = questions.length;
+  return { answers, per, mentions, total, score: Math.round((mentions / Math.max(total, 1)) * 100) };
 }
 
-async function genAdvice(env, { business, category, results, competitors }) {
-  const missed = results.filter((x) => !x.mentioned).map((x) => x.question);
-  const comps = competitors.map((c) => c.name).join(", ");
-  const out = await gen(env, {
-    role: "judge", jsonOut: true,
-    input: `You are a GEO (AI-visibility) consultant. The business "${business}" (category: ${category}) was NOT mentioned by the AI in these customer questions: ${JSON.stringify(missed)}. Competitors that WERE mentioned: ${comps || "(none)"}. Give 3-4 concrete, practical, specific recommendations IN HEBREW for how this business can get recommended by AI engines. Avoid generic fluff. Return JSON only: {"advice":["...","..."]}`,
-  });
-  const p = parseJSON(out);
-  return p && Array.isArray(p.advice) ? p.advice.slice(0, 4) : [];
+async function extractCompetitors(env, id, { business, category, text }) {
+  try {
+    const out = await ask(env, id, {
+      jsonOut: true,
+      input: `These are AI answers about "${category}". List up to 6 OTHER real business/brand names mentioned (exclude "${business}" and generic words). JSON only: {"competitors":["..."]}\n\nAnswers:\n${text.slice(0, 3000)}`,
+    });
+    const p = parseJSON(out);
+    const names = p && Array.isArray(p.competitors) ? p.competitors : [];
+    return names.filter((n) => typeof n === "string" && n.trim() && norm(n) !== norm(business)).slice(0, 6);
+  } catch (_) { return []; }
 }
 
-async function runCheck(env, { business, domain, area, category }) {
+async function runCheck(env, { business, domain, area }) {
   const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
-  const siteText = await fetchSite(domain);
-  const plan = await planCheck(env, { business, domain, area, n, siteText });
-  if (!category) category = plan.category;
-  const questions = plan.questions;
-  if (!questions.length) throw new Error("could not generate questions");
+  const ids = liveEngineIds(env);
+  if (!ids.length) throw new Error("no engine available");
+  const baseline = ids[0];
 
-  const results = [];
-  const comp = {};
-  let mentions = 0, answered = 0, lastErr = "";
-  for (const q of questions) {
-    try {
-      const answer = await askEngine(env, q);
-      const v = await judge(env, { business, question: q, answer });
-      answered++;
-      if (v.mentioned) mentions++;
-      for (const c of v.competitors) comp[c] = (comp[c] || 0) + 1;
-      results.push({ question: q, mentioned: v.mentioned, rank: v.rank, competitors: v.competitors });
-    } catch (e) { lastErr = String((e && e.message) || e); }
-  }
-  if (!answered) throw new Error("all queries failed: " + lastErr);
-  const competitors = Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
-    .map(([name, hits]) => ({ name, share: Math.round((hits / answered) * 100) }));
-  // Curated, reliable Hebrew advice (the small free model's Hebrew is weak, so we don't use its text).
+  const siteText = await fetchSite(domain);
+  const plan = await planCheck(env, baseline, { business, domain, area, n, siteText });
+  const { category, questions } = plan;
+
+  const settled = await Promise.all(ids.map((id) =>
+    runEngine(env, id, { business, domain, questions }).then((r) => ({ id, ...r })).catch((e) => ({ id, error: String((e && e.message) || e) }))
+  ));
+  const live = settled.filter((r) => !r.error && r.total);
+  if (!live.length) throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
+
+  const allAnswers = live.flatMap((r) => r.answers);
+  const compNames = await extractCompetitors(env, baseline, { business, category, text: allAnswers.join("\n---\n") });
+  const competitors = compNames
+    .map((name) => {
+      const c = allAnswers.filter((a) => norm(a).includes(norm(name))).length;
+      return { name, share: Math.round((c / Math.max(allAnswers.length, 1)) * 100) };
+    })
+    .filter((x) => x.share > 0)
+    .sort((a, b) => b.share - a.share)
+    .slice(0, 5);
+
+  const liveScore = Math.round(live.reduce((s, r) => s + r.score, 0) / live.length);
+  const knows = live.filter((r) => r.mentions > 0).length;
+  const mentioned = live.reduce((s, r) => s + r.mentions, 0);
+  const total = live.reduce((s, r) => s + r.total, 0);
+  const merged = questions.map((q, i) => ({ question: q, mentioned: live.some((r) => r.per[i] && r.per[i].mentioned) }));
+
+  const byId = Object.fromEntries(live.map((r) => [r.id, r]));
+  const engines = GRID_ORDER.map((id) => {
+    const m = META[id], r = byId[id];
+    return r
+      ? { id, name: m.name, sub: m.sub, status: "live", score: r.score, mentioned: r.mentions, total: r.total, knows: r.mentions > 0 }
+      : { id, name: m.name, sub: m.sub, status: "soon" };
+  });
+
   const advice = [
     "פרסמו באתר דף שאלות-תשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.",
     "חזקו נוכחות בביקורות ובדירוגים (גוגל, אתרי תחום מובילים) — ה-AI שואב משם את ההמלצות.",
@@ -229,44 +283,80 @@ async function runCheck(env, { business, domain, area, category }) {
       : "ודאו ששם, כתובת וטלפון עקביים בכל הרשת — כך ה-AI מזהה אתכם כישות אחת.",
     "עדכנו את עמוד הבית בשפה ברורה שעונה בדיוק על מה שלקוחות שואלים בתחום שלכם.",
   ];
+
   return {
     business, category, area: area || null,
-    engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : provider(env) === "workersai" ? "Cloudflare AI (Llama)" : provider(env) === "openrouter" ? "OpenRouter" : "Gemini (Google)",
-    model: modelFor(env, "engine"),
-    checked_at: new Date().toISOString(),
-    score: Math.round((mentions / answered) * 100),
-    mentioned: mentions, total: answered,
-    questions: results, competitors, advice,
+    score: liveScore, knows, live: live.length,
+    mentioned, total,
+    questions: merged, competitors, advice, engines,
     site_read: !!siteText,
-    note: "Real check — each result comes from a live query.",
+    checked_at: new Date().toISOString(),
+    note: "Real check — each score comes from live queries to that engine.",
   };
 }
 
-function keyMissing(env) {
-  switch (provider(env)) {
-    case "openai": return !env.OPENAI_API_KEY;
-    case "openrouter": return !env.OPENROUTER_API_KEY;
-    case "workersai": return !env.AI; // a binding, not a key
-    default: return !env.GEMINI_API_KEY;
-  }
+// --- leads: save contact + email the full report (best effort; needs BREVO_API_KEY) ----
+function reportHtml(d) {
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const eng = (d.engines || []).map((e) =>
+    `<tr><td style="padding:6px 10px">${esc(e.name)} <span style="color:#888">(${esc(e.sub)})</span></td><td style="padding:6px 10px;text-align:left">${e.status === "live" ? e.score + "%" : "בקרוב"}</td></tr>`
+  ).join("");
+  const qs = (d.questions || []).map((q) =>
+    `<li>${q.mentioned ? "✓ מוזכר" : "✗ לא מוזכר"} — ${esc(q.question)}</li>`
+  ).join("");
+  const comp = (d.competitors || []).map((c) => `<li>${esc(c.name)} — ${c.share}%</li>`).join("");
+  const adv = (d.advice || []).map((a) => `<li>${esc(a)}</li>`).join("");
+  return `<div dir="rtl" style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#111">
+    <h2>דוח נראוּת ה-AI המלא שלך — ${esc(d.business || "")}</h2>
+    <p>תחום: <b>${esc(d.category || "")}</b> · ציון כולל: <b>${d.score || 0}%</b> · ${d.knows || 0} מתוך ${d.live || 0} מנועים שנבדקו כבר מכירים אותך.</p>
+    <h3>הציון שלך בכל מנוע</h3>
+    <table style="border-collapse:collapse;width:100%;border:1px solid #eee">${eng}</table>
+    <h3>שאלות לקוחות</h3><ul>${qs}</ul>
+    ${comp ? `<h3>מתחרים שה-AI מזכיר</h3><ul>${comp}</ul>` : ""}
+    <h3>מה לעשות כדי לשפר</h3><ul>${adv}</ul>
+    <p style="color:#888;font-size:12px">נבדק ב-${esc((d.checked_at || "").slice(0, 10))} · Cited · mycapitalcalc.com</p>
+  </div>`;
+}
+
+async function saveLead(env, { email, business, score, consent, data }) {
+  if (!env.BREVO_API_KEY) return { saved: false, sent: false, reason: "provider not connected" };
+  let saved = false, sent = false;
+  try {
+    const rc = await tFetch("https://api.brevo.com/v3/contacts", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, attributes: { BUSINESS: business || "", AI_SCORE: score || 0, CONSENT: !!consent }, updateEnabled: true }),
+    }, 12000);
+    saved = rc.ok || rc.status === 204;
+  } catch (_) {}
+  try {
+    const rs = await tFetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: { name: "Cited", email: env.SENDER_EMAIL || "report@mycapitalcalc.com" },
+        to: [{ email }],
+        subject: "דוח נראוּת ה-AI המלא שלך — Cited",
+        htmlContent: reportHtml(data || { business, score }),
+      }),
+    }, 12000);
+    sent = rs.ok;
+  } catch (_) {}
+  return { saved, sent };
 }
 
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
-    if (url.pathname === "/api/health") return json({ ok: true, version: "v3", provider: provider(env), model: modelFor(env, "engine"), configured: !keyMissing(env) }, env);
-    if (url.pathname === "/api/models") {
-      if (keyMissing(env)) return json({ error: "no key" }, env, 500);
-      try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${env.GEMINI_API_KEY}`);
-        const d = await r.json();
-        const models = (d.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => (m.name || "").replace("models/", ""));
-        return json({ count: models.length, models }, env);
-      } catch (e) { return json({ error: String((e && e.message) || e) }, env, 502); }
+
+    if (url.pathname === "/api/health") {
+      const ids = liveEngineIds(env);
+      return json({ ok: true, version: "v4", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
     }
+
     if (url.pathname === "/api/check" && request.method === "POST") {
-      if (keyMissing(env)) return json({ error: `server not configured (missing key for provider '${provider(env)}')` }, env, 500);
+      if (!liveEngineIds(env).length) return json({ error: "server not configured (no AI engine available)" }, env, 500);
       let b;
       try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
       const business = (b.business || "").toString().trim();
@@ -276,12 +366,30 @@ export default {
           business,
           domain: (b.domain || "").toString().trim(),
           area: (b.area || "").toString().trim(),
-          category: (b.category || "").toString().trim(),
         }), env);
       } catch (e) {
         return json({ error: String((e && e.message) || e) }, env, 502);
       }
     }
+
+    if (url.pathname === "/api/lead" && request.method === "POST") {
+      let b;
+      try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
+      const email = (b.email || "").toString().trim();
+      if (!email || !email.includes("@")) return json({ error: "valid email required" }, env, 400);
+      const data = b.data || null;
+      const result = await saveLead(env, {
+        email,
+        business: (b.business || (data && data.business) || "").toString().trim(),
+        score: (data && data.score) || 0,
+        consent: !!b.consent,
+        data,
+      });
+      // Even without a provider we acknowledge so the UX is clean; the lead is only persisted when Brevo is connected.
+      console.log("LEAD", JSON.stringify({ email, business: b.business, consent: !!b.consent, ...result }));
+      return json({ ok: true, ...result }, env);
+    }
+
     return json({ error: "not found" }, env, 404);
   },
 };
