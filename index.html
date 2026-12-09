@@ -120,6 +120,8 @@
         <div class="big" id="scoreNum">0</div>
         <div><div class="lbl" data-i18n="scoreLbl">ציון נראוּת AI</div><div class="lbl" id="verdict"></div></div>
       </div>
+      <div id="knowsLine" style="font-size:15px;font-weight:700;margin:4px 0 12px"></div>
+      <div id="engines" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px"></div>
       <div class="cmp me"><div class="top"><span data-i18n="you">העסק שלך</span><span id="mePct">0%</span></div><div class="bar"><i id="meBar" style="width:0"></i></div></div>
       <div class="cmp them"><div class="top"><span id="rivalLbl" data-i18n="rival">המתחרה המוביל אצל ה-AI</span><span id="themPct">0%</span></div><div class="bar"><i id="themBar" style="width:0"></i></div></div>
       <div id="details"></div>
@@ -130,6 +132,10 @@
           <input id="email" type="email" data-i18n-ph="emailPh" placeholder="האימייל שלך" autocomplete="off" aria-label="email">
           <button class="btn2" id="send" data-i18n="sendBtn">שלחו לי את הדוח</button>
         </div>
+        <label style="display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--muted);margin-top:9px;cursor:pointer">
+          <input type="checkbox" id="consent" style="margin-top:2px;flex:none">
+          <span data-i18n="consentText">אני מאשר/ת לקבל את הדוח המלא ועדכונים במייל מ-Cited. ניתן להסיר בכל עת.</span>
+        </label>
         <div class="thanks" id="thanks" data-i18n="thanks">תודה! הדוח המלא בדרך אליך.</div>
       </div>
     </div>
@@ -157,8 +163,8 @@
 
 <script>
 const I18N={
-  he:{skip:"דלג לבדיקה",h1:'כמה <span class="hl">מנועי ה-AI</span> מכירים וממליצים על העסק שלך?',sub:"לקוחות כבר לא מחפשים בגוגל — הם שואלים את ה-AI, ומקבלים כמה שמות. בדוק בחינם כמה מנועי בינה מלאכותית מכירים אותך, ממליצים עליך, וכמה לקוחות זה שווה — לפני שהמתחרים לוקחים אותם.",bizLabel:"שם העסק שלך + התחום",bizPh:"שם העסק / המותג",domainPh:"כתובת האתר (אם יש)",checkBtn:"בדוק בחינם →",scoreLbl:"ציון נראוּת AI",you:"העסק שלך",rival:"המתחרה המוביל אצל ה-AI",ctaText:"רוצה את הדוח המלא — כל השאלות שמפספסות אותך, מי המתחרים שה-AI מעדיף, ותוכנית תיקון מלאה?",emailPh:"האימייל שלך",sendBtn:"שלחו לי את הדוח",thanks:"תודה! נחזור אליך בקרוב עם הדוח המלא והתאמה אישית.",whatTitle:"מה זה נראוּת AI, ולמה זה קריטי לעסק שלך ב-2027",whatBody:"היום, כשלקוח רוצה רואה חשבון, מרפאה או ספק, הוא שואל את ChatGPT או את Gemini — ומקבל תשובה אחת עם כמה שמות. אם העסק שלך לא ברשימה, הלקוח לא יודע שאתה קיים. נראוּת AI (באנגלית GEO) היא המידה שבה מנועי הבינה המלאכותית מזכירים וממליצים עליך כשלקוחות שואלים על התחום שלך.",faqTitle:"שאלות נפוצות",q1:"איך ChatGPT בוחר על מי להמליץ?",a1:"המנועים שואבים משמות שחוזרים במקורות שהם סומכים עליהם — אתרים מוכרים, ביקורות, דירוגים ותוכן ברור. מי שנוכח שם, מוזכר. מי שלא, נעלם.",q2:"איך בודקים אם ChatGPT ממליץ על העסק שלי?",a2:"שואלים את מנועי ה-AI את השאלות שהלקוחות שלך שואלים, ובודקים אם ואיך העסק מוזכר מול המתחרים. Cited עושה את זה אוטומטית, על פני חמישה מנועים.",q3:"איך משפרים נראוּת ב-AI?",a3:"יוצרים תוכן ברור שעונה על שאלות לקוחות, בונים נוכחות במקורות שה-AI שואב מהם, ועוקבים רציף. הצעד הראשון הוא לדעת איפה אתה עומד.",demoNote:"הבדיקה חיה: היא קוראת את האתר שלך ושואלת מנוע AI בזמן אמת. בהמשך נוסיף בדיקה מול כל מנוע בנפרד (ChatGPT, Claude, Gemini).",footTag:"בדיקת נראוּת AI בעברית",privLink:"מדיניות פרטיות",termsLink:"תנאי שימוש",privTitle:"מדיניות פרטיות",privBody:"אנו אוספים את כתובת האימייל שאתה מזין רק כדי לשלוח לך את הדוח ולחזור אליך. איננו מוכרים מידע לצד שלישי. ניתן לבקש הסרה בכל עת. האתר עושה שימוש ב-Google AdSense, שעשוי להשתמש בעוגיות.",termsTitle:"תנאי שימוש",termsBody:"השירות ניתן כפי שהוא. תוצאות הבדיקה המהירה הן הערכה להמחשה בלבד ואינן מהוות ייעוץ.",v_low:"נמוך — ה-AI כמעט לא מזכיר אותך",v_mid:"בינוני — יש הרבה מה לשפר",v_ok:"סביר — אבל המתחרים לפניך",checking:"בודק מול ה-AI... זה לוקח כ-20–40 שניות ⏳",err:"אופס, הבדיקה נכשלה. נסו שוב בעוד רגע.",areaPh:"אזור (לא חובה)",rivalNamed:"המתחרה המוביל: ",alsoSeen:"הופיעו גם:",engineLine:"נבדק מול",mentionsWord:"אזכורים",adviceTitle:"מה לעשות כדי לשפר 👇"},
-  en:{skip:"Skip to checker",h1:'How well do <span class="hl">AI engines</span> know and recommend your business?',sub:"Customers no longer search Google — they ask AI and get a few names. Check for free how well AI engines know you, recommend you, and how many customers that's worth — before competitors take them.",bizLabel:"Your business name + category",bizPh:"Business / brand name",domainPh:"Website (if any)",checkBtn:"Check free →",scoreLbl:"AI visibility score",you:"Your business",rival:"Top competitor in AI answers",ctaText:"Want the full report — every question that misses you, the competitors AI prefers, and a full fix plan?",emailPh:"Your email",sendBtn:"Send me the report",thanks:"Thanks! We'll be in touch soon with the full report.",whatTitle:"What is AI visibility, and why it's critical for your business in 2027",whatBody:"Today, when a customer wants an accountant, a clinic or a supplier, they ask ChatGPT or Gemini — and get one answer with a few names. If your business isn't on that list, the customer doesn't know you exist. AI visibility (GEO) is how often AI engines mention and recommend you when customers ask about your field.",faqTitle:"Frequently asked questions",q1:"How does ChatGPT choose who to recommend?",a1:"Engines draw on names that recur in sources they trust — known sites, reviews, ratings and clear content. Those present get mentioned. Those absent disappear.",q2:"How do I check if ChatGPT recommends my business?",a2:"You ask the AI engines the questions your customers ask, and check whether and how your business is mentioned versus competitors. Cited does this automatically across five engines.",q3:"How do I improve AI visibility?",a3:"Create clear content that answers customer questions, build presence in the sources AI pulls from, and track continuously. The first step is knowing where you stand.",demoNote:"Live check: it reads your website and asks an AI engine in real time. Per-engine checks (ChatGPT, Claude, Gemini) are coming next.",footTag:"AI visibility checker",privLink:"Privacy Policy",termsLink:"Terms of Use",privTitle:"Privacy Policy",privBody:"We collect the email you enter only to send your report and follow up. We do not sell data to third parties. You may request removal at any time. This site uses Google AdSense, which may use cookies to serve ads.",termsTitle:"Terms of Use",termsBody:"The service is provided as is. Quick-check results are an illustrative estimate and do not constitute advice.",v_low:"Low — AI barely mentions you",v_mid:"Medium — lots to improve",v_ok:"Decent — but competitors are ahead",checking:"Checking against AI... takes ~20–40s ⏳",err:"Oops, the check failed. Try again in a moment.",areaPh:"Area (optional)",rivalNamed:"Top competitor: ",alsoSeen:"Also seen:",engineLine:"Checked on",mentionsWord:"mentions",adviceTitle:"How to improve 👇"}
+  he:{skip:"דלג לבדיקה",h1:'כמה <span class="hl">מנועי ה-AI</span> מכירים וממליצים על העסק שלך?',sub:"לקוחות כבר לא מחפשים בגוגל — הם שואלים את ה-AI, ומקבלים כמה שמות. בדוק בחינם כמה מנועי בינה מלאכותית מכירים אותך, ממליצים עליך, וכמה לקוחות זה שווה — לפני שהמתחרים לוקחים אותם.",bizLabel:"שם העסק שלך + התחום",bizPh:"שם העסק / המותג",domainPh:"כתובת האתר (אם יש)",checkBtn:"בדוק בחינם →",scoreLbl:"ציון נראוּת AI",you:"העסק שלך",rival:"המתחרה המוביל אצל ה-AI",ctaText:"רוצה את הדוח המלא — כל השאלות שמפספסות אותך, מי המתחרים שה-AI מעדיף, ותוכנית תיקון מלאה?",emailPh:"האימייל שלך",sendBtn:"שלחו לי את הדוח",thanks:"תודה! נחזור אליך בקרוב עם הדוח המלא והתאמה אישית.",whatTitle:"מה זה נראוּת AI, ולמה זה קריטי לעסק שלך ב-2027",whatBody:"היום, כשלקוח רוצה רואה חשבון, מרפאה או ספק, הוא שואל את ChatGPT או את Gemini — ומקבל תשובה אחת עם כמה שמות. אם העסק שלך לא ברשימה, הלקוח לא יודע שאתה קיים. נראוּת AI (באנגלית GEO) היא המידה שבה מנועי הבינה המלאכותית מזכירים וממליצים עליך כשלקוחות שואלים על התחום שלך.",faqTitle:"שאלות נפוצות",q1:"איך ChatGPT בוחר על מי להמליץ?",a1:"המנועים שואבים משמות שחוזרים במקורות שהם סומכים עליהם — אתרים מוכרים, ביקורות, דירוגים ותוכן ברור. מי שנוכח שם, מוזכר. מי שלא, נעלם.",q2:"איך בודקים אם ChatGPT ממליץ על העסק שלי?",a2:"שואלים את מנועי ה-AI את השאלות שהלקוחות שלך שואלים, ובודקים אם ואיך העסק מוזכר מול המתחרים. Cited עושה את זה אוטומטית, על פני חמישה מנועים.",q3:"איך משפרים נראוּת ב-AI?",a3:"יוצרים תוכן ברור שעונה על שאלות לקוחות, בונים נוכחות במקורות שה-AI שואב מהם, ועוקבים רציף. הצעד הראשון הוא לדעת איפה אתה עומד.",demoNote:"הבדיקה חיה: היא קוראת את האתר שלך ושואלת מנוע AI בזמן אמת. בהמשך נוסיף בדיקה מול כל מנוע בנפרד (ChatGPT, Claude, Gemini).",footTag:"בדיקת נראוּת AI בעברית",privLink:"מדיניות פרטיות",termsLink:"תנאי שימוש",privTitle:"מדיניות פרטיות",privBody:"אנו אוספים את כתובת האימייל שאתה מזין רק כדי לשלוח לך את הדוח ולחזור אליך. איננו מוכרים מידע לצד שלישי. ניתן לבקש הסרה בכל עת. האתר עושה שימוש ב-Google AdSense, שעשוי להשתמש בעוגיות.",termsTitle:"תנאי שימוש",termsBody:"השירות ניתן כפי שהוא. תוצאות הבדיקה המהירה הן הערכה להמחשה בלבד ואינן מהוות ייעוץ.",v_low:"נמוך — ה-AI כמעט לא מזכיר אותך",v_mid:"בינוני — יש הרבה מה לשפר",v_ok:"סביר — אבל המתחרים לפניך",checking:"בודק מול מנועי ה-AI בזמן אמת... ~15 שניות ⏳",err:"אופס, הבדיקה נכשלה. נסו שוב בעוד רגע.",areaPh:"אזור (לא חובה)",rivalNamed:"המתחרה המוביל: ",alsoSeen:"הופיעו גם:",engineLine:"נבדק חי מול",mentionsWord:"אזכורים",adviceTitle:"מה לעשות כדי לשפר 👇",consentText:"אני מאשר/ת לקבל את הדוח המלא ועדכונים במייל מ-Cited. ניתן להסיר בכל עת.",soonBadge:"בקרוב",enginesTitle:"הציון שלך בכל מנוע AI",knowsTpl:"X מתוך Y מנועי ה-AI שבדקנו חי כבר מכירים אותך",consentNeed:"סמנו את האישור כדי שנשלח לכם את הדוח"},
+  en:{skip:"Skip to checker",h1:'How well do <span class="hl">AI engines</span> know and recommend your business?',sub:"Customers no longer search Google — they ask AI and get a few names. Check for free how well AI engines know you, recommend you, and how many customers that's worth — before competitors take them.",bizLabel:"Your business name + category",bizPh:"Business / brand name",domainPh:"Website (if any)",checkBtn:"Check free →",scoreLbl:"AI visibility score",you:"Your business",rival:"Top competitor in AI answers",ctaText:"Want the full report — every question that misses you, the competitors AI prefers, and a full fix plan?",emailPh:"Your email",sendBtn:"Send me the report",thanks:"Thanks! We'll be in touch soon with the full report.",whatTitle:"What is AI visibility, and why it's critical for your business in 2027",whatBody:"Today, when a customer wants an accountant, a clinic or a supplier, they ask ChatGPT or Gemini — and get one answer with a few names. If your business isn't on that list, the customer doesn't know you exist. AI visibility (GEO) is how often AI engines mention and recommend you when customers ask about your field.",faqTitle:"Frequently asked questions",q1:"How does ChatGPT choose who to recommend?",a1:"Engines draw on names that recur in sources they trust — known sites, reviews, ratings and clear content. Those present get mentioned. Those absent disappear.",q2:"How do I check if ChatGPT recommends my business?",a2:"You ask the AI engines the questions your customers ask, and check whether and how your business is mentioned versus competitors. Cited does this automatically across five engines.",q3:"How do I improve AI visibility?",a3:"Create clear content that answers customer questions, build presence in the sources AI pulls from, and track continuously. The first step is knowing where you stand.",demoNote:"Live check: it reads your website and asks an AI engine in real time. Per-engine checks (ChatGPT, Claude, Gemini) are coming next.",footTag:"AI visibility checker",privLink:"Privacy Policy",termsLink:"Terms of Use",privTitle:"Privacy Policy",privBody:"We collect the email you enter only to send your report and follow up. We do not sell data to third parties. You may request removal at any time. This site uses Google AdSense, which may use cookies to serve ads.",termsTitle:"Terms of Use",termsBody:"The service is provided as is. Quick-check results are an illustrative estimate and do not constitute advice.",v_low:"Low — AI barely mentions you",v_mid:"Medium — lots to improve",v_ok:"Decent — but competitors are ahead",checking:"Checking AI engines in real time... ~15s ⏳",err:"Oops, the check failed. Try again in a moment.",areaPh:"Area (optional)",rivalNamed:"Top competitor: ",alsoSeen:"Also seen:",engineLine:"Checked live on",mentionsWord:"mentions",adviceTitle:"How to improve 👇",consentText:"I agree to receive my full report and updates by email from Cited. Unsubscribe anytime.",soonBadge:"Soon",enginesTitle:"Your score on each AI engine",knowsTpl:"X of Y AI engines we checked live already know you",consentNeed:"Please tick the consent box so we can send your report"}
 };
 let LANG="he";
 function applyLang(l){
@@ -191,8 +197,31 @@ async function run(){
   finally{ go.disabled=false; }
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+let LAST_DATA=null;
+function engineGrid(data,d){
+  const he=LANG==='he';
+  return (data.engines||[]).map(e=>{
+    if(e.status==='live'){
+      const col=e.knows?'var(--good)':'var(--bad)';
+      const tag=e.knows?(he?'מכיר אותך':'knows you'):(he?'לא מכיר':"doesn't know");
+      return `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 9px;text-align:center">
+        <div style="font-weight:700;font-size:13px">${esc(e.name)}</div>
+        <div style="color:var(--muted);font-size:10.5px;margin-bottom:6px">${esc(e.sub)}</div>
+        <div style="font-size:24px;font-weight:800;color:${col}">${e.score}%</div>
+        <div style="font-size:10.5px;color:${col};font-weight:700">${tag}</div></div>`;
+    }
+    return `<div style="background:var(--panel2);border:1px dashed var(--line);border-radius:10px;padding:11px 9px;text-align:center;opacity:.6">
+      <div style="font-weight:700;font-size:13px">${esc(e.name)}</div>
+      <div style="color:var(--muted);font-size:10.5px;margin-bottom:6px">${esc(e.sub)}</div>
+      <div style="font-size:12px;color:var(--muted);font-weight:700;margin-top:7px">${d.soonBadge}</div></div>`;
+  }).join('');
+}
 function renderResult(data,d){
+  LAST_DATA=data;
   document.getElementById('res').classList.add('show');
+  const he0=LANG==='he';
+  document.getElementById('knowsLine').innerHTML=d.knowsTpl.replace('X',`<span style="color:var(--accent)">${data.knows||0}</span>`).replace('Y',`${data.live||0}`);
+  document.getElementById('engines').innerHTML=engineGrid(data,d);
   const score=data.score||0;
   const top=(data.competitors&&data.competitors[0])||null;
   const themPct=top?Math.max(top.share,score+1):0;
@@ -212,18 +241,28 @@ function renderResult(data,d){
   const listHdr=he?"אילו שאלות ה-AI כבר ממליץ עליך — ואילו לא:":"Which customer questions already recommend you — and which don't:";
   const rows=(data.questions||[]).map(x=>{const tag=x.mentioned?(he?"מוזכר":"mentioned"):(he?"לא מוזכר":"not mentioned");const c=x.mentioned?'var(--good)':'var(--bad)';return `<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:13px"><span style="color:${c};font-weight:700">${x.mentioned?'✓':'✗'}</span> <b style="color:${c};font-size:11.5px">${tag}</b> · ${esc(x.question)}${x.competitors&&x.competitors.length?`<div style="color:var(--muted);font-size:12px;margin-top:2px">${d.alsoSeen} ${esc(x.competitors.join(', '))}</div>`:''}</div>`;}).join('');
   const adv=(data.advice&&data.advice.length)?`<div style="margin-top:16px"><div style="font-weight:700;margin-bottom:7px">${d.adviceTitle}</div>${data.advice.map(a=>`<div style="background:var(--panel2);border-right:3px solid var(--accent);border-radius:6px;padding:9px 11px;margin-bottom:7px;font-size:13px">${esc(a)}</div>`).join('')}</div>`:'';
-  document.getElementById('details').innerHTML=`<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px"><div style="font-size:15px;margin-bottom:5px">${summary}</div><div style="color:var(--muted);font-size:12.5px">${meaning}</div>${siteLine?`<div style="color:var(--good);font-size:12px;margin-top:7px">${siteLine}</div>`:''}</div><div style="font-weight:700;font-size:13px;margin:16px 0 4px">${listHdr}</div>${rows}<div style="color:var(--muted);font-size:12px;margin-top:10px">${d.engineLine} ${esc(data.engine||'')} · ${data.mentioned}/${data.total} ${d.mentionsWord}</div>${adv}`;
+  document.getElementById('details').innerHTML=`<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px"><div style="font-size:15px;margin-bottom:5px">${summary}</div><div style="color:var(--muted);font-size:12.5px">${meaning}</div>${siteLine?`<div style="color:var(--good);font-size:12px;margin-top:7px">${siteLine}</div>`:''}</div><div style="font-weight:700;font-size:13px;margin:16px 0 4px">${listHdr}</div>${rows}<div style="color:var(--muted);font-size:12px;margin-top:10px">${d.engineLine} ${data.live||0} ${LANG==='he'?'מנועים':'engines'} · ${data.mentioned}/${data.total} ${d.mentionsWord}</div>${adv}`;
   document.getElementById('res').scrollIntoView({behavior:'smooth',block:'center'});
 }
 document.getElementById('go').onclick=run;
 document.getElementById('biz').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
 document.getElementById('area').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
-document.getElementById('send').onclick=()=>{
-  const e=document.getElementById('email').value.trim();
-  if(!e||!e.includes('@')){document.getElementById('email').focus();return;}
-  document.getElementById('thanks').style.display='block';
+const LEAD="https://cited-engine.555666r0.workers.dev/api/lead";
+document.getElementById('send').onclick=async()=>{
+  const d=I18N[LANG];
+  const em=document.getElementById('email').value.trim();
+  const consent=document.getElementById('consent').checked;
+  const th=document.getElementById('thanks');
+  if(!em||!em.includes('@')){document.getElementById('email').focus();return;}
+  if(!consent){th.textContent=d.consentNeed;th.style.display='block';document.getElementById('consent').focus();return;}
+  const send=document.getElementById('send'); send.disabled=true;
+  try{
+    await fetch(LEAD,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({email:em,consent:true,business:(LAST_DATA&&LAST_DATA.business)||document.getElementById('biz').value.trim(),data:LAST_DATA})});
+  }catch(_){}
+  th.textContent=d.thanks; th.style.display='block';
   document.getElementById('email').value='';
-  // LIVE: send email to mailing list / collection endpoint here
+  send.disabled=false;
 };
 </script>
 </body>
