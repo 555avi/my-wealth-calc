@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b8cff'/%3E%3Cstop offset='1' stop-color='%239a5bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Ctext x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EC%3C/text%3E%3C/svg%3E">
   <title id="pageTitle">Cited — בדיקת נראוּת AI | כמה מנועי AI ממליצים על העסק שלך?</title>
-  <meta id="metaDesc" name="description" content="בדיקת נראוּת AI (GEO) בעברית: גלה בחינם אם ChatGPT, Claude, Gemini והחיפוש של גוגל ממליצים על העסק שלך או על המתחרים. קידום עסקים בבינה מלאכותית, שיווק AI, הופעה בתשובות AI.">
+  <meta id="metaDesc" name="description" content="בדיקת נראוּת AI (GEO) בעברית: גלה בחינם כמה מנועי בינה מלאכותית — ChatGPT, Claude, Gemini והחיפוש של גוגל — מכירים וממליצים על העסק שלך מול המתחרים. קידום עסקים ב-AI, שיווק AI, הופעה בתשובות AI.">
   <meta name="keywords" content="נראות AI, קידום AI, GEO, קידום בבינה מלאכותית, שיווק AI לעסקים, להופיע בChatGPT, קידום אתרים AI, AI visibility, generative engine optimization, answer engine optimization, AEO">
-  <meta property="og:title" content="האם ChatGPT ממליץ על העסק שלך?">
-  <meta property="og:description" content="בדיקת נראוּת AI חינם — ראה אם ה-AI שולח לקוחות אליך או למתחרים.">
+  <meta property="og:title" content="כמה מנועי AI ממליצים על העסק שלך?">
+  <meta property="og:description" content="בדיקת נראוּת AI חינם — כמה מנועי בינה מלאכותית מכירים אותך, ממליצים עליך, וכמה לקוחות זה שווה.">
   <meta property="og:type" content="website">
   <link rel="alternate" hreflang="he" href="https://mycapitalcalc.com/">
   <link rel="alternate" hreflang="en" href="https://mycapitalcalc.com/?lang=en">
@@ -185,15 +185,15 @@ function renderResult(data,d){
   document.getElementById('res').classList.add('show');
   const score=data.score||0;
   const top=(data.competitors&&data.competitors[0])||null;
-  const themPct=top?Math.max(top.share,score+1):Math.max(score+10,100);
+  const themPct=top?Math.max(top.share,score+1):0;
   const maxv=Math.max(score,themPct,1);
   document.getElementById('verdict').textContent=score<25?d.v_low:score<40?d.v_mid:d.v_ok;
   document.getElementById('scoreNum').textContent=score;
   document.getElementById('mePct').textContent=score+'%';
   document.getElementById('meBar').style.width=(score/maxv*100)+'%';
-  document.getElementById('rivalLbl').textContent=top?(d.rivalNamed+top.name):d.rival;
+  document.getElementById('rivalLbl').textContent=top?(d.rivalNamed+top.name):(LANG==='he'?"לא זוהו מתחרים בולטים":"No clear competitors found");
   document.getElementById('themPct').textContent=top?top.share+'%':'—';
-  document.getElementById('themBar').style.width=(themPct/maxv*100)+'%';
+  document.getElementById('themBar').style.width=(top?themPct/maxv*100:0)+'%';
   const he=LANG==='he';
   const mentioned=data.mentioned||0, total=data.total||0;
   const summary=he?`מנועי ה-AI כבר ממליצים עליך ב־<b>${mentioned} מתוך ${total}</b> מהשאלות שלקוחות שואלים.`:`AI engines already recommend you in <b>${mentioned} of ${total}</b> customer questions.`;
