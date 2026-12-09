@@ -220,15 +220,15 @@ async function runCheck(env, { business, domain, area, category }) {
   if (!answered) throw new Error("all queries failed: " + lastErr);
   const competitors = Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 5)
     .map(([name, hits]) => ({ name, share: Math.round((hits / answered) * 100) }));
-  let advice = [];
-  try { advice = await genAdvice(env, { business, category, results, competitors }); } catch (_) {}
-  if (!advice.length) {
-    advice = [
-      "פרסמו באתר דף שאלות-תשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.",
-      "חזקו נוכחות בביקורות ובדירוגים במקורות שה-AI שואב מהם (גוגל, אתרי תחום מובילים).",
-      "ודאו ששם, כתובת וטלפון שלכם עקביים בכל המקומות ברשת — זה עוזר ל-AI לזהות אתכם כישות אחת.",
-    ];
-  }
+  // Curated, reliable Hebrew advice (the small free model's Hebrew is weak, so we don't use its text).
+  const advice = [
+    "פרסמו באתר דף שאלות-תשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.",
+    "חזקו נוכחות בביקורות ובדירוגים (גוגל, אתרי תחום מובילים) — ה-AI שואב משם את ההמלצות.",
+    competitors.length
+      ? `המתחרה ${competitors[0].name} מופיע כי הוא נוכח יותר במקורות האלה — סגרו את הפער.`
+      : "ודאו ששם, כתובת וטלפון עקביים בכל הרשת — כך ה-AI מזהה אתכם כישות אחת.",
+    "עדכנו את עמוד הבית בשפה ברורה שעונה בדיוק על מה שלקוחות שואלים בתחום שלכם.",
+  ];
   return {
     business, category, area: area || null,
     engine: provider(env) === "openai" ? "ChatGPT (OpenAI)" : provider(env) === "workersai" ? "Cloudflare AI (Llama)" : provider(env) === "openrouter" ? "OpenRouter" : "Gemini (Google)",
