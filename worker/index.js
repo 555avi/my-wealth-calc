@@ -128,10 +128,16 @@ async function callGemini(env, { model, input, web, jsonOut }) {
 }
 
 // Cloudflare Workers AI — on the account's AI binding, no external key, free daily allocation.
+const WAI_FALLBACK = "@cf/meta/llama-3.2-3b-instruct"; // small but always-available safety net
+function runWAI(env, model, content) {
+  return withTimeout(env.AI.run(model, { messages: [{ role: "user", content }] }), 15000, "WorkersAI");
+}
 async function callWorkersAI(env, { model, input, jsonOut }) {
   if (!env.AI) throw new Error("Workers AI binding missing");
   const content = input + (jsonOut ? "\nReturn ONLY valid JSON, nothing else." : "");
-  const out = await withTimeout(env.AI.run(model, { messages: [{ role: "user", content }] }), 15000, "WorkersAI");
+  let out;
+  try { out = await runWAI(env, model, content); }
+  catch (_) { out = await runWAI(env, WAI_FALLBACK, content); } // if the big model is unavailable, never fail the check
   const resp = out && (out.response ?? out.result ?? out.output_text);
   if (typeof resp === "string") return resp;
   if (resp != null) return JSON.stringify(resp);
@@ -194,7 +200,7 @@ async function planCheck(env, id, { business, domain, area, n, siteText }) {
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""} 1) Identify its category (short, Hebrew), from the website content if given. 2) Write ${n} natural questions a customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency). Return JSON only: {"category":"...","questions":["...","..."]}`,
+      input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""} 1) Identify the real SERVICE/PRODUCT category a customer would hire or buy (short, Hebrew) — based on the website content if given, NOT the brand name itself. 2) Write ${n} natural questions a real customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency). Do NOT put the brand name in the questions. Return JSON only: {"category":"...","questions":["...","..."]}`,
     });
     const p = parseJSON(out) || {};
     category = p.category || business;
@@ -226,12 +232,47 @@ async function extractCompetitors(env, id, { business, category, text }) {
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `These are AI answers about "${category}". List up to 6 OTHER real business/brand names mentioned (exclude "${business}" and generic words). JSON only: {"competitors":["..."]}\n\nAnswers:\n${text.slice(0, 3000)}`,
+      input: `Here are AI answers about the category "${category}". List up to 6 OTHER names that are REAL businesses/brands a customer could actually hire or buy from in this category. EXCLUDE "${business}", and exclude movies, TV shows, books, songs, famous people, place names, and generic words. If no real competing businesses are clearly named, return an empty list. JSON only: {"competitors":["..."]}\n\nAnswers:\n${text.slice(0, 3000)}`,
     });
     const p = parseJSON(out);
     const names = p && Array.isArray(p.competitors) ? p.competitors : [];
     return names.filter((n) => typeof n === "string" && n.trim() && norm(n) !== norm(business)).slice(0, 6);
   } catch (_) { return []; }
+}
+
+// Tailored advice built from THIS check's real results (deterministic, clean Hebrew — no model text).
+function buildAdvice({ score, questions, competitors, engines, site_read }) {
+  const tips = [];
+  const missed = (questions || []).filter((q) => !q.mentioned);
+  const topComp = (competitors && competitors[0]) || null;
+  const blind = (engines || []).filter((e) => e.status === "live" && !e.knows);
+
+  if (!site_read) {
+    tips.push("לא הצלחנו לקרוא את תוכן האתר שלכם — ודאו שהאתר נגיש, נטען מהר, ושיש בעמוד הבית טקסט ברור על מה אתם עושים. אם ה-AI לא קורא אתכם, הוא לא ילמד להמליץ עליכם.");
+  }
+  if (missed.length) {
+    tips.push(`בשאלה "${missed[0].question}" ה-AI עדיין לא מזכיר אתכם. צרו באתר עמוד או פסקה שעונים בדיוק על השאלה הזו, בשפה של הלקוח — זה מה שה-AI יצטט.`);
+    if (missed.length > 1) {
+      tips.push(`יש עוד ${missed.length - 1} שאלות לקוחות שבהן אתם חסרים. דף שאלות-ותשובות (FAQ) שמכסה את כולן הוא הדרך המהירה לסגור את הפער.`);
+    }
+  }
+  if (topComp) {
+    tips.push(`המתחרה "${topComp.name}" מופיע ב-${topComp.share}% מהתשובות כי הוא נוכח יותר במקורות שה-AI סומך עליהם (ביקורות, אתרי תחום, אזכורים). בדקו איפה הוא מוזכר — ודאגו להופיע שם גם אתם.`);
+  }
+  if (blind.length) {
+    tips.push(`${blind.map((e) => e.name).join(", ")} עדיין לא מכיר/ים אתכם בכלל. התחילו מתוכן ברור באתר ומנוכחות עקבית — אותו שם, כתובת וטלפון בכל מקום ברשת — כדי שתיקלטו.`);
+  }
+  if (score < 40) {
+    tips.push("הציון נמוך, וזו דווקא הזדמנות: רוב המתחרים עדיין לא עובדים על נראוּת AI. מי שמתחיל עכשיו תופס את המקום. פתחו ב-3 עמודי תוכן שעונים על השאלות הנפוצות בתחום.");
+  } else if (score < 70) {
+    tips.push("אתם על המפה אבל יש לאן לצמוח — חזקו ביקורות ודירוגים ועדכנו תוכן ישן, כדי לעלות מעל המתחרים בתשובות ה-AI.");
+  } else {
+    tips.push("אתם בולטים ב-AI — שמרו על היתרון: עדכנו תוכן באופן שוטף ועקבו שהמתחרים לא סוגרים את הפער.");
+  }
+  if (tips.length < 3) {
+    tips.push("פרסמו באתר דף שאלות-ותשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.");
+  }
+  return tips.slice(0, 5);
 }
 
 async function runCheck(env, { business, domain, area }) {
@@ -275,14 +316,7 @@ async function runCheck(env, { business, domain, area }) {
       : { id, name: m.name, sub: m.sub, status: "soon" };
   });
 
-  const advice = [
-    "פרסמו באתר דף שאלות-תשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.",
-    "חזקו נוכחות בביקורות ובדירוגים (גוגל, אתרי תחום מובילים) — ה-AI שואב משם את ההמלצות.",
-    competitors.length
-      ? `המתחרה ${competitors[0].name} מופיע כי הוא נוכח יותר במקורות האלה — סגרו את הפער.`
-      : "ודאו ששם, כתובת וטלפון עקביים בכל הרשת — כך ה-AI מזהה אתכם כישות אחת.",
-    "עדכנו את עמוד הבית בשפה ברורה שעונה בדיוק על מה שלקוחות שואלים בתחום שלכם.",
-  ];
+  const advice = buildAdvice({ score: liveScore, questions: merged, competitors, engines, site_read: !!siteText });
 
   return {
     business, category, area: area || null,
