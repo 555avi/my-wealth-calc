@@ -213,31 +213,37 @@ async function planCheck(env, id, { business, domain, area, n, siteText }) {
   return { category, questions: qs.slice(0, n) };
 }
 
-// One engine answers all the questions (in parallel), falling back to no-web if web fails.
-async function runEngine(env, id, { business, domain, questions }) {
-  const answers = await Promise.all(questions.map((q) =>
-    ask(env, id, { input: q, web: true }).catch(() => ask(env, id, { input: q, web: false }).catch(() => ""))
-  ));
-  let mentions = 0;
-  const per = questions.map((q, i) => {
-    const ok = mentionsBiz(answers[i], business, domain);
-    if (ok) mentions++;
-    return { question: q, mentioned: ok };
-  });
-  const total = questions.length;
-  return { answers, per, mentions, total, score: Math.round((mentions / Math.max(total, 1)) * 100) };
-}
-
-async function extractCompetitors(env, id, { business, category, text }) {
+// Smart judge: does the answer mention/recommend the business? Understands cross-language
+// brand names (Amazon = אמזון) and transliteration — a plain substring match cannot.
+async function judgeAnswer(env, id, { business, domain, question, answer }) {
+  if (!answer) return { mentioned: false, competitors: [] };
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `Here are AI answers about the category "${category}". List up to 6 OTHER names that are REAL businesses/brands a customer could actually hire or buy from in this category. EXCLUDE "${business}", and exclude movies, TV shows, books, songs, famous people, place names, and generic words. If no real competing businesses are clearly named, return an empty list. JSON only: {"competitors":["..."]}\n\nAnswers:\n${text.slice(0, 3000)}`,
+      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}". It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (exclude "${business}"; exclude movies, TV shows, people, place names and generic words). Return JSON only: {"mentioned":true|false,"competitors":["..."]}`,
     });
     const p = parseJSON(out);
-    const names = p && Array.isArray(p.competitors) ? p.competitors : [];
-    return names.filter((n) => typeof n === "string" && n.trim() && norm(n) !== norm(business)).slice(0, 6);
-  } catch (_) { return []; }
+    if (p && typeof p.mentioned === "boolean") {
+      const competitors = Array.isArray(p.competitors)
+        ? p.competitors.filter((c) => typeof c === "string" && c.trim() && norm(c) !== norm(business)).slice(0, 6)
+        : [];
+      return { mentioned: p.mentioned, competitors };
+    }
+  } catch (_) {}
+  // fallback: substring (also checks the domain root, e.g. "amazon")
+  return { mentioned: mentionsBiz(answer, business, domain), competitors: [] };
+}
+
+// One engine answers all the questions (in parallel), each answer judged by the same engine.
+async function runEngine(env, id, { business, domain, questions }) {
+  const per = await Promise.all(questions.map(async (q) => {
+    const answer = await ask(env, id, { input: q, web: true }).catch(() => ask(env, id, { input: q, web: false }).catch(() => ""));
+    const v = await judgeAnswer(env, id, { business, domain, question: q, answer });
+    return { question: q, mentioned: v.mentioned, competitors: v.competitors };
+  }));
+  const mentions = per.filter((x) => x.mentioned).length;
+  const total = questions.length;
+  return { per, mentions, total, score: Math.round((mentions / Math.max(total, 1)) * 100) };
 }
 
 // Tailored advice built from THIS check's real results (deterministic, clean Hebrew — no model text).
@@ -291,13 +297,20 @@ async function runCheck(env, { business, domain, area }) {
   const live = settled.filter((r) => !r.error && r.total);
   if (!live.length) throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
 
-  const allAnswers = live.flatMap((r) => r.answers);
-  const compNames = await extractCompetitors(env, baseline, { business, category, text: allAnswers.join("\n---\n") });
-  const competitors = compNames
-    .map((name) => {
-      const c = allAnswers.filter((a) => norm(a).includes(norm(name))).length;
-      return { name, share: Math.round((c / Math.max(allAnswers.length, 1)) * 100) };
-    })
+  const allPer = live.flatMap((r) => r.per);
+  const tally = {};
+  for (const x of allPer) {
+    const seen = new Set();
+    for (const name of x.competitors || []) {
+      const key = norm(name);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      if (!tally[key]) tally[key] = { name, count: 0 };
+      tally[key].count++;
+    }
+  }
+  const competitors = Object.values(tally)
+    .map((t) => ({ name: t.name, share: Math.round((t.count / Math.max(allPer.length, 1)) * 100) }))
     .filter((x) => x.share > 0)
     .sort((a, b) => b.share - a.share)
     .slice(0, 5);
