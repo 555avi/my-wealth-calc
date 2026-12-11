@@ -365,30 +365,32 @@ function reportHtml(d) {
   </div>`;
 }
 
-async function saveLead(env, { email, business, score, consent, data }) {
+async function saveLead(env, { email, business, score, consent, plan, data }) {
   if (!env.BREVO_API_KEY) return { saved: false, sent: false, reason: "provider not connected" };
   let saved = false, sent = false;
   try {
     const rc = await tFetch("https://api.brevo.com/v3/contacts", {
       method: "POST",
       headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ email, attributes: { BUSINESS: business || "", AI_SCORE: score || 0, CONSENT: !!consent }, updateEnabled: true }),
+      body: JSON.stringify({ email, attributes: { BUSINESS: business || "", AI_SCORE: score || 0, CONSENT: !!consent, PLAN: plan || "report" }, updateEnabled: true }),
     }, 12000);
     saved = rc.ok || rc.status === 204;
   } catch (_) {}
-  try {
-    const rs = await tFetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sender: { name: "Cited", email: env.SENDER_EMAIL || "report@mycapitalcalc.com" },
-        to: [{ email }],
-        subject: "דוח נראוּת ה-AI המלא שלך — Cited",
-        htmlContent: reportHtml(data || { business, score }),
-      }),
-    }, 12000);
-    sent = rs.ok;
-  } catch (_) {}
+  if (data) { // full report email only when there's a real check; waitlist signups just save the contact
+    try {
+      const rs = await tFetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sender: { name: "Cited", email: env.SENDER_EMAIL || "report@mycapitalcalc.com" },
+          to: [{ email }],
+          subject: "דוח נראוּת ה-AI המלא שלך — Cited",
+          htmlContent: reportHtml(data),
+        }),
+      }, 12000);
+      sent = rs.ok;
+    } catch (_) {}
+  }
   return { saved, sent };
 }
 
@@ -425,15 +427,17 @@ export default {
       const email = (b.email || "").toString().trim();
       if (!email || !email.includes("@")) return json({ error: "valid email required" }, env, 400);
       const data = b.data || null;
+      const plan = (b.plan || "").toString().trim();
       const result = await saveLead(env, {
         email,
         business: (b.business || (data && data.business) || "").toString().trim(),
         score: (data && data.score) || 0,
         consent: !!b.consent,
+        plan,
         data,
       });
       // Even without a provider we acknowledge so the UX is clean; the lead is only persisted when Brevo is connected.
-      console.log("LEAD", JSON.stringify({ email, business: b.business, consent: !!b.consent, ...result }));
+      console.log("LEAD", JSON.stringify({ email, business: b.business, plan, consent: !!b.consent, ...result }));
       return json({ ok: true, ...result }, env);
     }
 

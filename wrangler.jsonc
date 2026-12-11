@@ -6,7 +6,7 @@
   "ai": { "binding": "AI" },
   "vars": {
     "ALLOW_ORIGIN": "https://mycapitalcalc.com",
-    "N_QUESTIONS": "3",
+    "N_QUESTIONS": "4",
     "GEMINI_ENGINE_MODEL": "gemini-2.0-flash",
     "GEMINI_JUDGE_MODEL": "gemini-2.0-flash",
     "OPENAI_ENGINE_MODEL": "gpt-4o-mini",
