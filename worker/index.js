@@ -202,7 +202,7 @@ function extractSources(data) {
 async function callOpenRouter(env, { model, input, jsonOut, web = false, withSources = false }) {
   const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900 };
   if (jsonOut) body.response_format = { type: "json_object" };
-  if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: 5 }];
+  if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: Number(env.WEB_RESULTS || 3) }]; // web results are billed per result
   for (let i = 0; i < 2; i++) {
     const r = await tFetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -228,6 +228,12 @@ function modelOf(env, id, role) {
   }
 }
 async function ask(env, id, { input, web = false, jsonOut = false }) {
+  // Free first: the judge and the question writer need no web search, so they run on the
+  // Gemini free tier (no cost to us). Paid OpenRouter is only the fallback.
+  if (jsonOut && env.GEMINI_API_KEY && env.FREE_JUDGE !== "0") {
+    try { return await callGemini(env, { model: env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL, input, web: false, jsonOut: true }); }
+    catch (e) { if (!env.OPENROUTER_API_KEY) throw e; }
+  }
   // One cheap, consistent judge for every engine when OpenRouter is available.
   if (jsonOut && env.OPENROUTER_API_KEY && env.OR_ENGINES !== "0") {
     try { return await callOpenRouter(env, { model: env.OR_JUDGE_MODEL || OR_JUDGE_MODEL, input, jsonOut: true }); }
@@ -605,7 +611,13 @@ export default {
         try { const a = await ask(env, id, { input: "Reply with the word OK.", web: id !== "workersai" }); return { id, ok: true, ms: Date.now() - t, sample: String(a).slice(0, 40) }; }
         catch (e) { return { id, ok: false, ms: Date.now() - t, error: String((e && e.message) || e).replace(/key=[^&\s"]+/gi, "key=***").slice(0, 400) }; }
       }));
-      return json({ keyPrefix: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim().slice(0, 3) + "…" : null, engines: out }, env, 200);
+      let freeJudge = null;   // is the no-cost judge (Gemini free tier, no web) working?
+      if (env.GEMINI_API_KEY) {
+        const t = Date.now();
+        try { const a = await callGemini(env, { model: env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL, input: 'Return JSON {"ok":true}', web: false, jsonOut: true }); freeJudge = { ok: true, ms: Date.now() - t, sample: String(a).slice(0, 40) }; }
+        catch (e) { freeJudge = { ok: false, error: String((e && e.message) || e).replace(/key=[^&\s"]+/gi, "key=***").slice(0, 300) }; }
+      }
+      return json({ keyPrefix: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim().slice(0, 3) + "…" : null, free_judge: freeJudge, engines: out }, env, 200);
     }
     if (url.pathname === "/api/result" && request.method === "GET") {
       const id = (url.searchParams.get("id") || "").replace(/[^a-z0-9]/g, "").slice(0, 16);
@@ -616,7 +628,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v9", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v10", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
