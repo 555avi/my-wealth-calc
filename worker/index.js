@@ -161,7 +161,7 @@ async function callGemini(env, { model, input, web, jsonOut }) {
   if (jsonOut) body.generationConfig = { responseMimeType: "application/json" };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   for (let i = 0; i < 2; i++) {
-    const r = await tFetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY).trim() }, body: JSON.stringify(body) });
+    const r = await tFetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY).trim() }, body: JSON.stringify(body) }, jsonOut ? 20000 : 35000);
     if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
     if (!r.ok) throw new Error("Gemini " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
     const data = await r.json();
@@ -322,7 +322,7 @@ async function runEngine(env, id, { business, domain, questions }) {
   const runs = Math.max(1, Number(env.RUNS || D.RUNS));
   const per = await Promise.all(questions.map(async (q) => {
     const answers = await Promise.all(Array.from({ length: runs }, () =>
-      askEngine(env, id, q).catch(() => ({ text: "", sources: [] }))));
+      askEngine(env, id, q).catch((e) => ({ text: "", sources: [], err: String((e && e.message) || e).slice(0, 200) }))));
     const valid = answers.filter((a) => a && a.text && a.text.trim());
     const verdicts = await Promise.all(valid.map((a) => judgeAnswer(env, id, { business, domain, question: q, answer: a.text })));
     const hits = verdicts.filter((v) => v.mentioned).length;
@@ -332,7 +332,7 @@ async function runEngine(env, id, { business, domain, questions }) {
       mentioned: !!verdicts[i].mentioned, position: verdicts[i].position ?? null,
       sentiment: verdicts[i].sentiment ?? null, quote: verdicts[i].quote ?? null, competitors: verdicts[i].competitors || [],
     }));
-    return { question: q, mentioned: hits > 0, hits, answers: valid.length, competitors, items };
+    return { question: q, mentioned: hits > 0, hits, answers: valid.length, competitors, items, err: (answers.find((a) => a.err) || {}).err || null };
   }));
   const mentions = per.reduce((s, x) => s + x.hits, 0);
   const total = per.reduce((s, x) => s + x.answers, 0);
@@ -595,7 +595,8 @@ function aggregate(env, { business, domain, area, mode, audit, siteText, categor
       return { business, category, area: area || null, mode, score: null, knows: 0, live: 0, mentioned: 0, total: 0,
         questions: questions.map((q) => ({ question: q, mentioned: false })), competitors: [], engines: [], answers: [], sources: [],
         advice: buildAdvice({ score: 50, questions: [], competitors: [], engines: [], site_read: !!siteText, audit }).slice(0, 3),
-        audit: auditOut, locked: LOCKED, ai_unavailable: true, site_read: !!siteText, checked_at: new Date().toISOString() };
+        audit: auditOut, locked: LOCKED, ai_unavailable: true, site_read: !!siteText, checked_at: new Date().toISOString(),
+        engine_errors: settled.map((x) => (x.error || (x.per || []).map((p) => p.err).find(Boolean) || `answered ${x.total || 0}`).slice(0, 200)) };
     }
     throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
   }
@@ -866,7 +867,9 @@ async function cachedResult(env, input) {
   try {
     const d = await db(env); if (!d) return null;
     const row = await d.prepare("SELECT id, data FROM results WHERE rkey = ? AND ts > datetime('now','-24 hours') ORDER BY ts DESC LIMIT 1").bind(resultKey(input)).first();
-    return row ? { ...JSON.parse(row.data), id: row.id, cached: true } : null;
+    if (!row) return null;
+    const data = JSON.parse(row.data);
+    return data.ai_unavailable ? null : { ...data, id: row.id, cached: true };   // never reuse a result where the AI part failed
   } catch (_) { return null; }
 }
 async function saveResult(env, input, result) {
