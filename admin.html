@@ -22,8 +22,13 @@
   <input id="biz" placeholder="שם העסק">
   <input id="domain" placeholder="כתובת האתר" dir="ltr">
   <input id="area" placeholder="אזור (לא חובה)">
+  <details style="margin-top:8px"><summary style="cursor:pointer">דוח במיתוג של סוכנות (לא חובה)</summary>
+    <input id="bname" placeholder="שם הסוכנות">
+    <input id="blogo" placeholder="קישור ללוגו (https://...)" dir="ltr">
+    <input id="bcolor" placeholder="צבע (#3b5bfd)" dir="ltr">
+  </details>
   <button id="go">הפק דוח</button>
-  <label style="display:block;margin-top:10px;font-size:14px"><input id="mon" type="checkbox" style="width:auto"> להוסיף למעקב חודשי (דוח חדש כל 30 יום)</label>
+  <label style="display:block;margin-top:10px;font-size:14px"><input id="mon" type="checkbox" style="width:auto"> להוסיף למעקב חודשי (דוח חדש כל 30 יום, אותו מיתוג). אפשרי רק אחרי דוח מלא</label>
   <input id="email" placeholder="מייל הלקוח (למעקב)" dir="ltr">
   <div id="log"></div>
   <h3 style="margin-top:24px">לקוחות במעקב חודשי</h3>
@@ -44,7 +49,8 @@ $('go').onclick=async()=>{
   $('go').disabled=true; $('log').textContent="";
   try{
     log("1/3 · קוראים את האתר ומנסחים שאלות…");
-    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value});
+    const brand=$('bname').value.trim()?{name:$('bname').value.trim(),logo:$('blogo').value.trim(),color:$('bcolor').value.trim()}:null;
+    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value,brand});
     log(`   ${s.questions.length} שאלות · תחום: ${s.category}`);
     log("2/3 · שואלים את המנועים:");
     for(const e of s.engines){

@@ -801,7 +801,9 @@ async function tick(env) {
     if (prev) reuse = (JSON.parse(prev.data).questions || []).map((q) => q.question);
   }
   try {
-    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse });
+    let brand = null;
+    if (due.last_report) { const pr = await d.prepare("SELECT data FROM results WHERE id = ?").bind(due.last_report).first().catch(() => null); if (pr) brand = JSON.parse(pr.data).brand || null; }
+    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse, brand });
     await d.prepare("UPDATE monitors SET job_id = ? WHERE id = ?").bind(s.id, due.id).run();
     return "started " + s.id;
   } catch (e) {
@@ -824,7 +826,8 @@ async function reportStep(env, b) {
     const prep = await prepare(env, input, n, ids[0] || "gemini");
     if (Array.isArray(b.reuse_questions) && b.reuse_questions.length) prep.questions = b.reuse_questions.slice(0, 15);   // monthly: same questions, comparable
     const id = newId();
-    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null });
+    const brand = b.brand && b.brand.name ? { name: String(b.brand.name).slice(0, 60), logo: /^https:\/\//.test(b.brand.logo || "") ? String(b.brand.logo).slice(0, 300) : "", color: /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "" } : null;
+    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null, brand });
     return { id, engines: ids, questions: prep.questions, category: prep.category };
   }
   const st = await load(String(b.id || ""));
@@ -847,6 +850,7 @@ async function reportStep(env, b) {
     r.kit = await buildKit(env, r);
     delete r.site_text;
     r.type = "report";
+    if (st.brand) r.brand = st.brand;   // agency white-label
     if (st.prev_id) {
       const prev = await d.prepare("SELECT data FROM results WHERE id = ?").bind(st.prev_id).first().catch(() => null);
       if (prev) { r.changes = diffReports(JSON.parse(prev.data), r); r.prev_id = st.prev_id; }
@@ -1025,6 +1029,9 @@ export default {
       try {
         if (b.step === "monitor_add") {
           const d = await db(env); await monitorsTable(d);
+          // Monthly monitoring is cheaper than the one-time report, so it can only start from a full report.
+          const base = b.last_report ? await d.prepare("SELECT data FROM results WHERE id = ?").bind(String(b.last_report)).first().catch(() => null) : null;
+          if (!base || JSON.parse(base.data).type !== "report") return json({ error: "מעקב חודשי נפתח רק אחרי דוח מלא. הפיקו קודם דוח ללקוח." }, env, 400);
           const id = newId();
           await d.prepare("INSERT INTO monitors (id, business, domain, area, email, next_run, last_report) VALUES (?,?,?,?,?,datetime('now', ?),?)")
             .bind(id, String(b.business || "").trim(), String(b.domain || "").trim(), String(b.area || "").trim(), String(b.email || "").trim(),
@@ -1063,7 +1070,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v13", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v14", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

@@ -33,7 +33,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="toolbar noprint"><a href="/">← Cited</a><button class="btn" onclick="window.print()">שמירה כ-PDF</button></div>
+  <div class="toolbar noprint"><a href="/" id="home">← Cited</a><button class="btn" onclick="window.print()">שמירה כ-PDF</button></div>
   <div id="app"><div class="card">טוען את הדוח…</div></div>
 </div>
 <script>
@@ -60,6 +60,10 @@ const DEMO={demo:true,business:"מרפאת שיניים לדוגמה",category:"
  answers:[{engine:"ChatGPT",question:"רופא שיניים מומלץ בחיפה",mentioned:false,text:"(דוגמה) כמה מרפאות מומלצות בחיפה הן מרפאה א׳ ומרפאה ב׳..."},{engine:"Perplexity",question:"רופא שיניים מומלץ בחיפה",mentioned:true,position:2,sentiment:"positive",quote:"(דוגמה) מרפאת שיניים לדוגמה ידועה ביחס אישי.",text:"(דוגמה) 1. מרפאה א׳ 2. מרפאת שיניים לדוגמה, ידועה ביחס אישי."}]};
 
 function render(r){
+  if(r.brand){   // agency white-label: their name, logo and color; no Cited branding
+    const b=r.brand; document.title='דוח נראוּת AI — '+b.name; document.getElementById('home').style.display='none';
+    if(b.color)document.documentElement.style.setProperty('--accent',b.color);
+  }
   const E=(r.engines||[]);
   const k=r.kit||{};
   let when='';try{when=new Date(r.checked_at).toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric'})}catch(_){}
@@ -89,6 +93,7 @@ function render(r){
   document.getElementById('app').innerHTML=`
   ${r.demo?'<div class="demo" style="margin-top:14px">דוח לדוגמה. העסק, המתחרים והאתרים בדיוניים, כדי להראות מה מקבלים. בדוח אמיתי כל הנתונים נאספים חי מהמנועים.</div>':''}
   <div class="card">
+    ${r.brand?`<div class="row" style="margin-bottom:8px">${r.brand.logo?`<img src="${esc(r.brand.logo)}" alt="" style="height:38px;max-width:160px;object-fit:contain">`:''}<b>${esc(r.brand.name)}</b></div>`:''}
     <div class="muted">דוח נראוּת AI · ${esc(when)}</div>
     <h1>${esc(r.business)}</h1>
     <div class="muted">${esc(r.category||'')}${r.area?' · '+esc(r.area):''}</div>
@@ -106,7 +111,7 @@ function render(r){
   ${pages?`<div class="card"><h2>עמודים להוסיף לאתר</h2>${pages}</div>`:''}
   <div class="card"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
   <div class="card"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
-  <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. <a href="/method.html">איך אנחנו מודדים</a></div>`;
+  <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. ${r.brand?'':'<a href="/method.html">איך אנחנו מודדים</a>'}</div>`;
 }
 (async()=>{
   const q=new URLSearchParams(location.search);
