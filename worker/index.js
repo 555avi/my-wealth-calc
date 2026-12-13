@@ -348,7 +348,10 @@ async function runCheck(env, { business, domain, area }) {
   const settled = await Promise.all(ids.map((id) =>
     runEngine(env, id, { business, domain, questions }).then((r) => ({ id, ...r })).catch((e) => ({ id, error: String((e && e.message) || e) }))
   ));
-  const live = settled.filter((r) => !r.error && r.total);
+  // An engine counts only if it answered at least 2 of every 3 questions; a score from a
+  // handful of answers would mislead the customer.
+  const minAnswers = Math.ceil((questions.length * Math.max(1, Number(env.RUNS || D.RUNS)) * 2) / 3);
+  const live = settled.filter((r) => !r.error && r.total >= minAnswers);
   if (!live.length) throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
 
   const allPer = live.flatMap((r) => r.per);
