@@ -407,8 +407,12 @@ async function auditSite(domain, area) {
   const add = (id, status, title, detail, fix) => checks.push({ id, status, title, detail, fix: status === "pass" ? null : fix });
 
   if (!home.ok) {
-    add("reach", "fail", "האתר נגיש", `לא הצלחנו לפתוח את האתר (קוד ${home.status || "אין תגובה"}).`, "ודאו שהכתובת נכונה ושהאתר עולה. אם האתר לא נפתח לנו, הוא כנראה לא נפתח גם למנועי ה-AI.");
-    return { url: base, checks, passed: 0, total: checks.length, score: 0, reachable: false };
+    // We do not try to get around bot protection. A site that turns bots away is itself the finding.
+    const wall = [401, 403, 429, 503].includes(home.status);
+    if (wall) add("reach", "fail", "האתר פתוח לבוטים", `האתר חסם את הבוט שלנו (קוד ${home.status}), ולכן לא יכולנו לבדוק אותו. סביר שמערכת ההגנה מבוטים חוסמת גם חלק מבוטי ה-AI.`,
+      "בדקו במערכת ההגנה מבוטים (למשל Cloudflare או חברת האחסון) שבוטי ה-AI מאושרים: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot. אם הם חסומים, המנועים לא יכולים לקרוא ולצטט את האתר.");
+    else add("reach", "fail", "האתר נגיש", `לא הצלחנו לפתוח את האתר (קוד ${home.status || "אין תגובה"}).`, "ודאו שהכתובת נכונה ושהאתר עולה. אם האתר לא נפתח לנו, הוא כנראה לא נפתח גם למנועי ה-AI.");
+    return { url: base, checks, passed: 0, total: checks.length, score: null, reachable: false, blocked: wall };
   }
   const html = home.body, text = stripTags(html), words = text.split(" ").filter(Boolean).length;
   const lower = html.toLowerCase();
