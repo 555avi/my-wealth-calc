@@ -51,7 +51,7 @@ const OR_MODELS = {
 const OR_JUDGE_MODEL = "anthropic/claude-haiku-5.5";
 function viaOpenRouter(env, id) {
   if (!env.OPENROUTER_API_KEY || env.OR_ENGINES === "0" || !OR_MODELS[id]) return false;
-  if (id === "gemini" && env.GEMINI_API_KEY) return false;   // direct key wins
+  if (id === "gemini" && env.GEMINI_API_KEY && env.GEMINI_DIRECT === "1") return false;   // direct only if its free tier allows search
   if (id === "openai" && env.OPENAI_API_KEY) return false;
   return true;
 }
@@ -60,10 +60,10 @@ function viaOpenRouter(env, id) {
 // Workers AI (open model, no web search) does not reflect what customers see: ALLOW_PREVIEW="1" only.
 function liveEngineIds(env) {
   const ids = [];
-  if (env.GEMINI_API_KEY) ids.push("gemini");   // free, direct, most reliable: first (plans the questions)
+  if (env.GEMINI_API_KEY && env.GEMINI_DIRECT === "1") ids.push("gemini");
   for (const id of ["openai", "claude", "gemini", "perplexity", "grok"]) {
     if (ids.includes(id)) continue;
-    if (id === "gemini" && env.GEMINI_API_KEY) ids.push(id);
+    if (id === "gemini" && env.GEMINI_API_KEY && env.GEMINI_DIRECT === "1") ids.push(id);
     else if (id === "openai" && env.OPENAI_API_KEY) ids.push(id);
     else if (viaOpenRouter(env, id)) ids.push(id);
   }
