@@ -20,5 +20,7 @@
     "WORKERSAI_ENGINE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "WORKERSAI_JUDGE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "OPENROUTER_ENGINE_MODEL": "meta-llama/llama-3.1-8b-instruct"
-  }
+  },
+  // Monthly monitoring: every 10 minutes one step of one report (does nothing when no report is due).
+  "triggers": { "crons": ["*/10 * * * *"] }
 }

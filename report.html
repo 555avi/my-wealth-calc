@@ -78,6 +78,14 @@ function render(r){
   const groups={};(r.answers||[]).forEach(a=>{(groups[a.engine]=groups[a.engine]||[]).push(a)});
   const answers=Object.entries(groups).map(([eng,list])=>`<details style="border-bottom:1px solid var(--line);padding:8px 0"><summary><b>${esc(eng)}</b> <span class="muted">· הוזכרתם ב-${list.filter(a=>a.mentioned).length} מתוך ${list.length}</span></summary>${list.map(a=>`<details style="margin:6px 14px 0 0"><summary style="font-size:13.5px">${esc(a.question)} <span style="color:${a.mentioned?'var(--good)':'var(--bad)'};font-weight:700;font-size:12px">${a.mentioned?'הוזכרתם'+(a.position?' · מקום '+a.position:''):'לא הוזכרתם'}</span></summary>${a.quote?`<div style="border-right:3px solid var(--good);padding:4px 8px;margin:6px 0;font-size:13.5px">״${esc(a.quote)}״</div>`:''}<div class="txt" style="font-size:13px;max-height:260px;overflow:auto">${esc(a.text)}</div></details>`).join('')}</details>`).join('');
 
+  const c=r.changes; let changes='';
+  if(c){let pd='';try{pd=new Date(c.prev_date).toLocaleDateString('he-IL')}catch(_){}
+    const delta=c.score_after-c.score_before, dc=delta>0?'var(--good)':delta<0?'var(--bad)':'var(--muted)';
+    const li=(t)=>`<li style="margin-bottom:4px">${t}</li>`;
+    const items=[...c.started_knowing.map(n=>li(`✅ <b>${esc(n)}</b> התחיל להזכיר אתכם`)),...c.stopped_knowing.map(n=>li(`❌ <b>${esc(n)}</b> הפסיק להזכיר אתכם`)),
+      ...c.overtaking.map(o=>li(`⚠️ <b>${esc(o.name)}</b> עוקף אתכם עכשיו (${o.share}% מהתשובות)`)),...c.won.map(q=>li(`➕ עכשיו מוזכרים בשאלה: ״${esc(q)}״`)),...c.lost.map(q=>li(`➖ כבר לא מוזכרים בשאלה: ״${esc(q)}״`)),
+      ...c.engines.map(e=>li(`<b>${esc(e.name)}</b>: מ־${e.before==null?'—':e.before+'%'} ל־${e.after}%`))].join('');
+    changes=`<div class="card" style="border-color:#c7d2fe"><h2>מה השתנה מאז ${esc(pd)}</h2><div class="row"><div class="big" style="font-size:40px;color:${dc}">${delta>0?'+':''}${delta}</div><div class="muted">נקודות · מ־${c.score_before}% ל־${c.score_after}%</div></div>${items?`<ul style="padding-right:18px;margin:10px 0 0">${items}</ul>`:'<div class="muted" style="margin-top:8px">אין שינויים משמעותיים החודש.</div>'}</div>`;}
   document.getElementById('app').innerHTML=`
   ${r.demo?'<div class="demo" style="margin-top:14px">דוח לדוגמה. העסק, המתחרים והאתרים בדיוניים, כדי להראות מה מקבלים. בדוח אמיתי כל הנתונים נאספים חי מהמנועים.</div>':''}
   <div class="card">
@@ -88,6 +96,7 @@ function render(r){
     <div class="row" style="margin-top:14px;align-items:flex-end">${engines}</div>
     ${k.summary?`<div class="txt" style="margin-top:14px">${esc(k.summary)}</div>`:''}
   </div>
+  ${changes}
   ${plan?`<div class="card"><h2>תוכנית עבודה, לפי סדר השפעה</h2>${plan}</div>`:''}
   <div class="card"><h2>את מי ה-AI ממליץ במקומכם</h2><div class="muted" style="margin-bottom:8px">אחוז התשובות בכל מנוע שבהן כל עסק הוזכר.</div><div style="overflow:auto">${matrix}</div></div>
   <div class="card"><h2>מפת המקורות</h2><div class="muted" style="margin-bottom:8px">האתרים שהמנועים מצטטים בתשובות שממליצות על מתחרים ולא עליכם. כאן כדאי להופיע.</div><div style="overflow:auto">${gaps}</div>${outreach?`<h3 style="font-size:16px;margin:14px 0 6px">איך להיכנס אליהם</h3><ul style="padding-right:18px">${outreach}</ul>`:''}</div>

@@ -23,7 +23,12 @@
   <input id="domain" placeholder="כתובת האתר" dir="ltr">
   <input id="area" placeholder="אזור (לא חובה)">
   <button id="go">הפק דוח</button>
+  <label style="display:block;margin-top:10px;font-size:14px"><input id="mon" type="checkbox" style="width:auto"> להוסיף למעקב חודשי (דוח חדש כל 30 יום)</label>
+  <input id="email" placeholder="מייל הלקוח (למעקב)" dir="ltr">
   <div id="log"></div>
+  <h3 style="margin-top:24px">לקוחות במעקב חודשי</h3>
+  <button id="list" style="background:#fff;color:#3b5bfd;border:1px solid #c7d2fe">הצג רשימה</button>
+  <div id="mons" style="font-size:14px;margin-top:8px"></div>
 </div>
 <script>
 const API="https://cited-engine.555666r0.workers.dev/api/report";
@@ -50,10 +55,17 @@ $('go').onclick=async()=>{
     const f=await step({step:"finish",id:s.id});
     const link="https://mycapitalcalc.com/report.html?id="+f.id;
     log(`מוכן! ציון ${f.score}%${f.kit?"":" (בלי תוכן מוכן — כתיבת התוכן נכשלה)"}\n${link}`);
+    if($('mon').checked){await step({step:"monitor_add",business:$('biz').value,domain:$('domain').value,area:$('area').value,email:$('email').value,last_report:f.id});log("נוסף למעקב חודשי. הדוח הבא ייווצר לבד בעוד 30 יום.");}
     window.open(link,"_blank");
   }catch(e){log("שגיאה: "+e.message);}
   $('go').disabled=false;
 };
+$('list').onclick=async()=>{
+  try{const d=await step({step:"monitor_list"});
+    $('mons').innerHTML=(d.monitors||[]).map(m=>`<div style="background:#fff;border:1px solid #e4e7ef;border-radius:10px;padding:8px 10px;margin-top:6px">${m.business} · ${m.active?'פעיל':'מושהה'} · הבא: ${m.next_run||''}${m.job_id?' · רץ עכשיו':''}${m.fails?' · כשלונות: '+m.fails:''}${m.last_report?` · <a href="/report.html?id=${m.last_report}" target="_blank">דוח אחרון</a>`:''}${m.active?` · <a href="#" onclick="stopMon('${m.id}');return false">הפסק</a>`:''}</div>`).join('')||'אין עדיין.';}
+  catch(e){$('mons').textContent="שגיאה: "+e.message;}
+};
+async function stopMon(id){await step({step:"monitor_stop",id});$('list').onclick();}
 </script>
 </body>
 </html>

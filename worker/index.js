@@ -744,6 +744,72 @@ Return JSON only:
   return null;
 }
 
+// What changed since last month's report (same questions, so the numbers are comparable).
+function diffReports(prev, cur) {
+  const pe = Object.fromEntries((prev.engines || []).map((e) => [e.name, e])), out = { score_before: prev.score, score_after: cur.score, prev_date: prev.checked_at };
+  out.engines = (cur.engines || []).map((e) => ({ name: e.name, before: pe[e.name] ? pe[e.name].score : null, after: e.score }))
+    .filter((x) => x.before !== x.after);
+  out.started_knowing = (cur.engines || []).filter((e) => e.knows && pe[e.name] && !pe[e.name].knows).map((e) => e.name);
+  out.stopped_knowing = (cur.engines || []).filter((e) => !e.knows && pe[e.name] && pe[e.name].knows).map((e) => e.name);
+  const pm = Object.fromEntries((prev.matrix || []).map((m) => [norm(m.name), m.share]));
+  out.overtaking = (cur.matrix || []).filter((m) => m.share > cur.score && !((pm[norm(m.name)] || 0) > prev.score)).map((m) => ({ name: m.name, share: m.share })).slice(0, 3);
+  const pq = Object.fromEntries((prev.questions || []).map((q) => [q.question, q.mentioned]));
+  out.won = (cur.questions || []).filter((q) => q.mentioned && pq[q.question] === false).map((q) => q.question);
+  out.lost = (cur.questions || []).filter((q) => !q.mentioned && pq[q.question] === true).map((q) => q.question);
+  return out;
+}
+
+// Monthly monitoring. A cron tick every 10 minutes advances ONE step of ONE job, so every
+// invocation stays under the free plan's 50 outside calls. A full report takes ~7 ticks.
+async function monitorsTable(d) {
+  await d.prepare(`CREATE TABLE IF NOT EXISTS monitors (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), business TEXT, domain TEXT, area TEXT,
+    email TEXT, active INTEGER DEFAULT 1, next_run TEXT, job_id TEXT, last_report TEXT, prev_report TEXT, fails INTEGER DEFAULT 0)`).run();
+}
+async function tick(env) {
+  if (!env.REPORT_KEY || !env.OPENROUTER_API_KEY || env.MONITOR_ON === "0") return "off";
+  const d = await db(env); if (!d) return "no db";
+  await monitorsTable(d);
+  const m = await d.prepare("SELECT * FROM monitors WHERE active = 1 AND job_id IS NOT NULL LIMIT 1").first();
+  if (m) {
+    try {
+      const row = await d.prepare("SELECT state FROM report_jobs WHERE id = ?").bind(m.job_id).first();
+      const st = row ? JSON.parse(row.state) : null;
+      if (st && st.queue && st.queue.length) {
+        const eid = st.queue[0];
+        await reportStep(env, { step: "engine", id: m.job_id, engine: eid });
+        const st2 = JSON.parse((await d.prepare("SELECT state FROM report_jobs WHERE id = ?").bind(m.job_id).first()).state);
+        st2.queue = (st2.queue || []).filter((x) => x !== eid);
+        await d.prepare("UPDATE report_jobs SET state = ? WHERE id = ?").bind(JSON.stringify(st2), m.job_id).run();
+        return "engine " + eid;
+      }
+      const f = await reportStep(env, { step: "finish", id: m.job_id });
+      await d.prepare("UPDATE monitors SET job_id = NULL, fails = 0, prev_report = last_report, last_report = ?, next_run = datetime('now','+30 days') WHERE id = ?").bind(f.id, m.id).run();
+      const c = f.changes;
+      await notify(env, `📊 דוח חודשי מוכן: ${m.business}\nציון ${f.score}%${c ? ` (לפני: ${c.score_before}%)` : ""}${c && c.overtaking.length ? `\n⚠️ עוקפים: ${c.overtaking.map((o) => o.name).join(", ")}` : ""}\nhttps://mycapitalcalc.com/report.html?id=${f.id}`);
+      return "finished " + f.id;
+    } catch (e) {
+      await d.prepare("UPDATE monitors SET job_id = NULL, fails = fails + 1, next_run = datetime('now','+1 day') WHERE id = ?").bind(m.id).run();
+      await notify(env, `❗ הדוח החודשי של ${m.business} נכשל: ${String((e && e.message) || e).slice(0, 200)}. ננסה שוב מחר.`);
+      return "failed";
+    }
+  }
+  const due = await d.prepare("SELECT * FROM monitors WHERE active = 1 AND fails < 5 AND next_run <= datetime('now') ORDER BY next_run LIMIT 1").first();
+  if (!due) return "idle";
+  let reuse = null;
+  if (due.last_report) {
+    const prev = await d.prepare("SELECT data FROM results WHERE id = ?").bind(due.last_report).first().catch(() => null);
+    if (prev) reuse = (JSON.parse(prev.data).questions || []).map((q) => q.question);
+  }
+  try {
+    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse });
+    await d.prepare("UPDATE monitors SET job_id = ? WHERE id = ?").bind(s.id, due.id).run();
+    return "started " + s.id;
+  } catch (e) {
+    await d.prepare("UPDATE monitors SET fails = fails + 1, next_run = datetime('now','+1 day') WHERE id = ?").bind(due.id).run();
+    return "start failed";
+  }
+}
+
 async function reportStep(env, b) {
   const d = await db(env); if (!d) throw new Error("database not connected");
   await d.prepare(`CREATE TABLE IF NOT EXISTS report_jobs (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), state TEXT)`).run();
@@ -756,8 +822,9 @@ async function reportStep(env, b) {
     const n = Math.min(Number(b.questions || env.REPORT_QUESTIONS || 10), 15);
     const ids = liveEngineIds(env);
     const prep = await prepare(env, input, n, ids[0] || "gemini");
+    if (Array.isArray(b.reuse_questions) && b.reuse_questions.length) prep.questions = b.reuse_questions.slice(0, 15);   // monthly: same questions, comparable
     const id = newId();
-    await save(id, { input, ...prep, engines: ids, settled: [] });
+    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null });
     return { id, engines: ids, questions: prep.questions, category: prep.category };
   }
   const st = await load(String(b.id || ""));
@@ -780,8 +847,12 @@ async function reportStep(env, b) {
     r.kit = await buildKit(env, r);
     delete r.site_text;
     r.type = "report";
+    if (st.prev_id) {
+      const prev = await d.prepare("SELECT data FROM results WHERE id = ?").bind(st.prev_id).first().catch(() => null);
+      if (prev) { r.changes = diffReports(JSON.parse(prev.data), r); r.prev_id = st.prev_id; }
+    }
     r.id = await saveResult(env, st.input, r);   // readable at /report.html?id=...
-    return { id: r.id, score: r.score, kit: !!r.kit };
+    return { id: r.id, score: r.score, kit: !!r.kit, changes: r.changes || null };
   }
   throw new Error("unknown step");
 }
@@ -928,6 +999,7 @@ async function logCheck(env, request, input, result, error) {
 }
 
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(tick(env).catch((e) => console.log("tick failed", String(e)))); },
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
@@ -950,7 +1022,28 @@ export default {
     if (url.pathname === "/api/report" && request.method === "POST") {
       if (!env.REPORT_KEY || request.headers.get("X-Report-Key") !== env.REPORT_KEY) return json({ error: "unauthorized" }, env, 401);
       let b; try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
-      try { return json(await reportStep(env, b), env); }
+      try {
+        if (b.step === "monitor_add") {
+          const d = await db(env); await monitorsTable(d);
+          const id = newId();
+          await d.prepare("INSERT INTO monitors (id, business, domain, area, email, next_run, last_report) VALUES (?,?,?,?,?,datetime('now', ?),?)")
+            .bind(id, String(b.business || "").trim(), String(b.domain || "").trim(), String(b.area || "").trim(), String(b.email || "").trim(),
+              b.last_report ? "+30 days" : "+0 minutes", b.last_report || null).run();
+          return json({ ok: true, id }, env);
+        }
+        if (b.step === "monitor_list") {
+          const d = await db(env); await monitorsTable(d);
+          const rows = await d.prepare("SELECT id, business, domain, active, next_run, job_id, last_report, fails FROM monitors ORDER BY ts DESC LIMIT 100").all();
+          return json({ monitors: rows.results || [] }, env);
+        }
+        if (b.step === "monitor_stop") {
+          const d = await db(env); await monitorsTable(d);
+          await d.prepare("UPDATE monitors SET active = 0 WHERE id = ?").bind(String(b.id || "")).run();
+          return json({ ok: true }, env);
+        }
+        if (b.step === "tick") return json({ tick: await tick(env) }, env);
+        return json(await reportStep(env, b), env);
+      }
       catch (e) { return json({ error: String((e && e.message) || e).slice(0, 300) }, env, 500); }
     }
     if (url.pathname === "/api/audit" && request.method === "POST") {   // free: no AI calls
@@ -970,7 +1063,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v12", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v13", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
