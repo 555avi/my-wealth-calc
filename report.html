@@ -111,7 +111,15 @@ function render(r){
   ${pages?`<div class="card"><h2>עמודים להוסיף לאתר</h2>${pages}</div>`:''}
   <div class="card"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
   <div class="card"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
+  ${r.brand||r.demo?'':shareHtml(r)}
   <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. ${r.brand?'':'<a href="/method.html">איך אנחנו מודדים</a>'}</div>`;
+}
+// After purchase: one tap sends the report and the top steps to whoever manages the site.
+function shareHtml(r){
+  const link=location.origin+'/report.html?id='+r.id;
+  const steps=((r.kit&&r.kit.plan)||[]).slice(0,5).map((p,i)=>`${i+1}. ${p.title}`).join('\n');
+  const msg=`היי, הזמנתי דוח נראוּת AI לאתר שלנו, כדי שמנועים כמו ChatGPT ימליצו עלינו. יש בו תיקונים ותוכן מוכן להדבקה.${steps?`\n\nהצעדים הראשונים:\n${steps}`:''}\n\nהדוח המלא: ${link}`;
+  return `<div class="card noprint"><h2>שליחה למי שמנהל לכם את האתר</h2><div class="muted" style="margin-bottom:10px">הדוח כולל קוד ותוכן מוכנים. שלחו אותו בלחיצה למי שמעדכן לכם את האתר.</div><div class="row"><a href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" class="btn" style="background:#25d366">שליחה בוואטסאפ</a><a href="mailto:?subject=${encodeURIComponent('דוח נראוּת AI לאתר שלנו')}&body=${encodeURIComponent(msg)}" class="copy" style="text-decoration:none;color:inherit;padding:9px 14px">שליחה במייל</a></div></div>`;
 }
 (async()=>{
   const q=new URLSearchParams(location.search);

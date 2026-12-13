@@ -163,14 +163,14 @@
           <a href="#plans">מחירים</a>
           <a href="#automations">אוטומציות AI</a>
           <a href="#faq">שאלות</a>
-          <a href="/agencies.html">לבוני אתרים</a>
           <button class="langtog" id="langBtn" aria-label="Switch language">English</button>
+          <a href="/agencies.html" style="font-size:11px;color:#b4bac8;font-weight:400">שותפים</a>
         </nav>
       </div>
 
       <div class="herogrid">
         <div>
-          <div class="eyebrow"><span class="dot"></span> בדיקה חיה מול 5 מנועי AI · בעברית</div>
+          <div class="eyebrow"><span class="dot"></span> בדיקה חינמית של האתר ושל Gemini · בעברית</div>
           <h1 data-i18n="h1">כמה <span class="hl">מנועי ה-AI</span> מכירים וממליצים על העסק שלך?</h1>
           <p class="sub" data-i18n="sub">לקוחות כבר לא מחפשים בגוגל — הם שואלים את ה-AI, ומקבלים כמה שמות. בדוק בחינם כמה מנועי בינה מלאכותית מכירים אותך, ממליצים עליך, וכמה לקוחות זה שווה — לפני שהמתחרים לוקחים אותם.</p>
 
@@ -320,7 +320,7 @@
 
   <footer class="wrap">
     <div>Cited · <span data-i18n="footTag">בדיקת נראוּת AI בעברית</span> · ChatGPT · Claude · Gemini · Perplexity · Grok</div>
-    <div><a onclick="toggleLegal('privacy')" data-i18n="privLink">מדיניות פרטיות</a> · <a onclick="toggleLegal('terms')" data-i18n="termsLink">תנאי שימוש</a> · <a href="/method.html">איך אנחנו מודדים</a> · <a href="/agencies.html">לבוני אתרים וסוכנויות</a></div>
+    <div><a onclick="toggleLegal('privacy')" data-i18n="privLink">מדיניות פרטיות</a> · <a onclick="toggleLegal('terms')" data-i18n="termsLink">תנאי שימוש</a> · <a href="/method.html">איך אנחנו מודדים</a></div>
   </footer>
 
 
@@ -442,13 +442,7 @@ function auditHtml(a){
   const rows=todo.map(row).join('')+(ok.length?`<details style="padding-top:8px"><summary style="cursor:pointer;font-size:13px;color:var(--good);font-weight:700">✓ ${ok.length} ${he?'בדיקות תקינות':'checks passed'}</summary>${ok.map(row).join('')}</details>`:'');
   const col=a.score==null?'var(--bad)':a.score>=75?'var(--good)':a.score>=50?'#b7791f':'var(--bad)';
   const fails=a.checks.filter(c=>c.status==='fail').length;
-  return `<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:6px"><div style="font-size:30px;font-weight:800;color:${col}">${a.score==null?'—':a.score}</div><div><div style="font-weight:700">${he?'בדיקה טכנית של האתר':'Website technical check'}</div><div style="color:var(--muted);font-size:12.5px">${he?`${a.passed} מתוך ${a.total} תקינים${fails?` · ${fails} חוסמים את ה-AI`:''}`:`${a.passed} of ${a.total} OK${fails?` · ${fails} blocking AI`:''}`}</div></div></div><div style="color:var(--muted);font-size:12px;margin-bottom:4px">${he?'האם מנועי ה-AI יכולים לקרוא, להבין ולצטט את האתר שלך. הבעיות הדחופות למעלה.':'Can AI engines read, understand and cite your site. Most urgent first.'}</div>${todo.length?`<div style="background:${todo[0].status==='fail'?'#fdecec':'#fff7e6'};border-radius:8px;padding:9px 11px;margin:8px 0;font-size:13.5px"><b>${he?'הדבר הראשון לתקן:':'Fix this first:'}</b> ${esc(todo[0].title)}</div>`:`<div style="background:#e9f8ef;border-radius:8px;padding:9px 11px;margin:8px 0;font-size:13.5px"><b>${he?'האתר מוכן טכנית ל-AI.':'Your site is technically AI-ready.'}</b></div>`}${rows}${todo.length&&he?forwardHtml(a,todo):''}</div>`;
-}
-// Most owners don't edit their own site: one tap sends the fixes to whoever does.
-function forwardHtml(a,todo){
-  const site=(a.url||'').replace(/^https?:\/\//,'');
-  const msg=`היי, בדקתי את האתר ${site} בכלי Cited, כדי שמנועי AI כמו ChatGPT ימליצו עלינו. צריך לתקן:\n`+todo.slice(0,5).map((c,i)=>`${i+1}. ${c.title}: ${c.fix}`).join('\n')+`\n\nהבדיקה המלאה עם קוד מוכן להדבקה: https://mycapitalcalc.com/ (מזינים את כתובת האתר)`;
-  return `<div style="background:var(--panel2);border-radius:10px;padding:11px;margin-top:12px"><div style="font-weight:700;font-size:13.5px;margin-bottom:6px">מישהו אחר מנהל לך את האתר?</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">שלחו לו את רשימת התיקונים בלחיצה.</div><div style="display:flex;gap:8px;flex-wrap:wrap"><a href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="background:#25d366;color:#fff;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;text-decoration:none">שליחה בוואטסאפ</a><a href="mailto:?subject=${encodeURIComponent('תיקונים לאתר כדי שה-AI ימליץ עלינו')}&body=${encodeURIComponent(msg)}" style="border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;text-decoration:none;color:inherit">שליחה במייל</a></div></div>`;
+  return `<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:6px"><div style="font-size:30px;font-weight:800;color:${col}">${a.score==null?'—':a.score}</div><div><div style="font-weight:700">${he?'בדיקה טכנית של האתר':'Website technical check'}</div><div style="color:var(--muted);font-size:12.5px">${he?`${a.passed} מתוך ${a.total} תקינים${fails?` · ${fails} חוסמים את ה-AI`:''}`:`${a.passed} of ${a.total} OK${fails?` · ${fails} blocking AI`:''}`}</div></div></div><div style="color:var(--muted);font-size:12px;margin-bottom:4px">${he?'האם מנועי ה-AI יכולים לקרוא, להבין ולצטט את האתר שלך. הבעיות הדחופות למעלה.':'Can AI engines read, understand and cite your site. Most urgent first.'}</div>${todo.length?`<div style="background:${todo[0].status==='fail'?'#fdecec':'#fff7e6'};border-radius:8px;padding:9px 11px;margin:8px 0;font-size:13.5px"><b>${he?'הדבר הראשון לתקן:':'Fix this first:'}</b> ${esc(todo[0].title)}</div>`:`<div style="background:#e9f8ef;border-radius:8px;padding:9px 11px;margin:8px 0;font-size:13.5px"><b>${he?'האתר מוכן טכנית ל-AI.':'Your site is technically AI-ready.'}</b></div>`}${rows}</div>`;
 }
 // What the paid report adds, built from this business's own free result.
 function upsellHtml(data){
