@@ -13,9 +13,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: cloudflare/wrangler-action@v3
         with:
+          wranglerVersion: "4"   # wrangler.jsonc needs wrangler >= 3.91; the action's default is older
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: d5f04b67b40c6e23b356a6d6889ff15c
           secrets: |
