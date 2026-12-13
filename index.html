@@ -40,182 +40,285 @@
   </script>
   <style>
     :root{
-      --bg:#0b0e14;--panel:#131824;--panel2:#1a2130;--line:#232c3d;
-      --txt:#e6ebf5;--muted:#8a97ad;--accent:#5b8cff;--good:#34d399;--warn:#fbbf24;--bad:#f87171;
+      --bg:#f6f7fb;--panel:#ffffff;--panel2:#f1f3f9;--line:#e3e7f0;
+      --txt:#101828;--muted:#5b667a;--accent:#3b5bfd;--accent2:#7c3aed;--good:#0f9f6e;--warn:#b7791f;--bad:#e5484d;
+      --ink:#0b1437;
     }
-    *{box-sizing:border-box;margin:0;padding:0}
+    *{box-sizing:border-box;margin:0;padding:0;min-width:0}
     html{scroll-behavior:smooth}
-    body{background:var(--bg);color:var(--txt);font-family:'Heebo',Inter,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.6;padding:22px;max-width:760px;margin:0 auto}
+    body{background:var(--bg);color:var(--txt);font-family:'Heebo',Inter,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.6;font-size:16px;overflow-x:clip}
     html[lang="en"] body{font-family:'Inter','Heebo',sans-serif}
-    .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
-    .brand{display:flex;align-items:center;gap:10px}
-    .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#9a5bff);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff;box-shadow:0 0 0 0 rgba(91,140,255,.5);animation:glow 3s ease-in-out infinite}
-    @keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(91,140,255,.35)}50%{box-shadow:0 0 18px 2px rgba(154,91,255,.45)}}
-    .brand b{font-size:21px;letter-spacing:.3px}
-    .langtog{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;font-family:inherit}
-    .langtog:hover{border-color:var(--accent)}
-    h1{font-size:27px;line-height:1.25;margin-bottom:12px}
-    h1 .hl{background:linear-gradient(120deg,var(--accent),#9a5bff,#34d399,var(--accent));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 6s linear infinite}
-    @keyframes shimmer{to{background-position:300% 0}}
-    .sub{color:var(--muted);font-size:15px;margin-bottom:24px}
-    .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
-    .checker label{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
-    .inrow{display:flex;gap:9px;flex-wrap:wrap}
-    .checker input{flex:1;min-width:200px;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:12px 13px;font-size:15px;font-family:inherit}
-    .checker input:focus,.cta input:focus{outline:2px solid var(--accent);outline-offset:1px}
-    .btn{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
-    .btn:hover{filter:brightness(1.1)}
-    .result{display:none;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+    @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+    a{color:var(--accent)}
+    .wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+    /* top bar */
+    .topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+    .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+    .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff}
+    .brand b{font-size:22px;letter-spacing:.2px}
+    .nav{display:flex;gap:22px;align-items:center;font-size:15px}
+    .nav a{color:var(--muted);text-decoration:none}
+    .nav a:hover{color:var(--ink)}
+    .langtog{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer;font-family:inherit}
+    @media(max-width:760px){.nav a{display:none}}
+    /* hero */
+    .hero{background:radial-gradient(1200px 500px at 80% -10%,#e5eaff 0%,transparent 60%),radial-gradient(900px 400px at 0% 0%,#f1e8ff 0%,transparent 55%);border-bottom:1px solid var(--line)}
+    .herogrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:44px;align-items:center;padding:34px 0 56px}
+    @media(max-width:920px){.herogrid{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:16px}}
+    .eyebrow{display:inline-flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted);margin-bottom:16px}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px rgba(15,159,110,.15)}
+    h1{font-size:clamp(32px,4.6vw,50px);line-height:1.08;color:var(--ink);margin-bottom:16px;font-weight:800;letter-spacing:-.5px}
+    h1 .hl{background:linear-gradient(120deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+    .sub{color:var(--muted);font-size:18px;margin-bottom:24px;max-width:600px}
+    .enginechips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+    .chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;color:var(--ink)}
+    /* checker card */
+    .box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+    .checker{box-shadow:0 18px 50px -20px rgba(59,91,253,.35);border-color:#d8def0}
+    .checker label{display:block;font-size:14px;font-weight:700;color:var(--ink);margin-bottom:10px}
+    .inrow{display:flex;gap:10px;flex-wrap:wrap}
+    .checker input,.cta input,.wl input{flex:1 1 180px;background:#fff;border:1px solid #cfd6e6;color:var(--txt);border-radius:12px;padding:13px 14px;font-size:16px;font-family:inherit;min-height:48px}
+    input:focus{outline:3px solid rgba(59,91,253,.25);border-color:var(--accent)}
+    .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:12px;padding:13px 24px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;min-height:48px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+    .btn:hover{filter:brightness(1.07)}
+    .btn2{background:var(--ink);color:#fff;border:none;border-radius:12px;padding:12px 20px;font-weight:700;cursor:pointer;font-family:inherit;font-size:15px;min-height:46px}
+    .btn2:hover{filter:brightness(1.2)}
+    .btnghost{background:#fff;color:var(--ink);border:1px solid #cfd6e6}
+    .result{display:none;margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
     .result.show{display:block}
-    .scoreline{display:flex;align-items:center;gap:16px;margin-bottom:16px}
-    .big{font-size:44px;font-weight:800;line-height:1}
-    .scoreline .lbl{font-size:13px;color:var(--muted)}
-    .cmp{margin:5px 0}
-    .cmp .top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
-    .cmp .bar{height:9px;background:var(--panel2);border-radius:5px;overflow:hidden}
-    .cmp .bar i{display:block;height:100%;border-radius:5px;transition:width .6s ease}
-    .me i{background:linear-gradient(90deg,var(--accent),#9a5bff)}
+    .scoreline{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+    .big{font-size:52px;font-weight:800;line-height:1;color:var(--ink)}
+    .scoreline .lbl{font-size:14px;color:var(--muted)}
+    .cmp{margin:6px 0}
+    .cmp .top{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+    .cmp .bar{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
+    .cmp .bar i{display:block;height:100%;border-radius:6px;transition:width .6s ease}
+    .me i{background:linear-gradient(90deg,var(--accent),var(--accent2))}
     .them i{background:var(--bad)}
-    .cta{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:15px;margin-top:16px}
-    .cta p{font-size:14px;margin-bottom:10px}
-    .cta input{flex:1;min-width:180px;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:11px;font-size:14px;font-family:inherit}
-    .cta .btn2{background:var(--good);color:#052e1c;border:none;border-radius:8px;padding:11px 18px;font-weight:700;cursor:pointer;font-family:inherit}
-    .thanks{display:none;color:var(--good);font-size:14px;font-weight:600;margin-top:8px}
-    h2{font-size:18px;margin:26px 0 10px}
-    .box p{font-size:14.5px;color:#cdd5e4}
-    .q{font-weight:700;color:var(--txt);margin-bottom:5px}
-    .faq-item{padding:13px 0;border-bottom:1px solid var(--line)}
+    .cta{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+    .cta p{font-size:15px;margin-bottom:10px;font-weight:600}
+    .thanks{display:none;color:var(--good);font-size:15px;font-weight:700;margin-top:8px}
+    /* sample result card */
+    .sample{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 30px 70px -30px rgba(11,20,55,.35)}
+    .sample .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+    .tag{font-size:12px;color:var(--muted);background:var(--panel2);border-radius:999px;padding:3px 10px}
+    .ring{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+    .ring b{font-size:46px;line-height:1;color:var(--ink)}
+    .erow{display:grid;grid-template-columns:96px minmax(0,1fr) 42px;align-items:center;gap:10px;margin:9px 0;font-size:14px}
+    .erow .bar{height:9px;background:var(--panel2);border-radius:6px;overflow:hidden}
+    .erow .bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+    .erow .bar i.low{background:var(--bad)}
+    .erow span:last-child{text-align:left;font-weight:700}
+    .miss{margin-top:14px;background:#fff6f6;border:1px solid #ffd7d8;border-radius:12px;padding:11px 13px;font-size:14px}
+    .miss b{color:var(--bad)}
+    /* sections */
+    section.band{padding:64px 0}
+    section.band.alt{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+    h2{font-size:clamp(26px,3vw,36px);line-height:1.15;color:var(--ink);margin-bottom:10px;letter-spacing:-.3px}
+    .lead{color:var(--muted);font-size:17px;max-width:720px;margin-bottom:28px}
+    .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+    .plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch}
+    .autos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+    @media(max-width:980px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:760px){.steps,.autos,.plans{grid-template-columns:minmax(0,1fr)}}
+    .num{width:34px;height:34px;border-radius:10px;background:#eef1ff;color:var(--accent);font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+    .box h3{font-size:19px;color:var(--ink);margin-bottom:6px}
+    .box p{font-size:15.5px;color:var(--muted)}
+    .plan{display:flex;flex-direction:column}
+    .plan .price{font-size:30px;font-weight:800;color:var(--ink);margin:6px 0 2px}
+    .plan .per{font-size:13px;color:var(--muted);margin-bottom:12px}
+    .plan ul{list-style:none;font-size:14.5px;color:var(--txt);margin-bottom:16px;flex:1}
+    .plan li{padding:5px 0;padding-inline-start:24px;position:relative}
+    .plan li::before{content:"✓";position:absolute;inset-inline-start:0;color:var(--good);font-weight:800}
+    .plan.featured{border:2px solid var(--accent);position:relative}
+    .badge{position:absolute;top:-12px;inset-inline-start:18px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px}
+    .soon{font-size:12px;color:var(--warn);font-weight:700}
+    .wl{margin-top:18px}
+    .wl p{font-size:15px;margin-bottom:10px;color:var(--txt)}
+    .faq-item{padding:16px 0;border-bottom:1px solid var(--line)}
     .faq-item:last-child{border-bottom:none}
-    .note{font-size:12px;color:var(--muted);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);border-radius:8px;padding:9px 12px;margin-top:14px}
-    footer{color:var(--muted);font-size:12px;text-align:center;margin-top:28px;line-height:1.9}
+    .q{font-weight:700;color:var(--ink);margin-bottom:5px;font-size:17px}
+    .note{font-size:14px;color:#6b5a1d;background:#fff8e6;border:1px solid #f4e2ad;border-radius:12px;padding:11px 14px;margin-top:18px}
+    .fields a{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;margin:4px;text-decoration:none;color:var(--ink);font-size:15px}
+    .fields a:hover{border-color:var(--accent)}
+    footer{color:var(--muted);font-size:14px;text-align:center;padding:30px 0 40px;line-height:1.9}
     footer a{color:var(--muted);text-decoration:underline;cursor:pointer}
-    .legal{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px;font-size:13px;color:#cdd5e4}
+    .legal{display:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px;font-size:14px;color:var(--muted)}
     .legal.show{display:block}
     .skip{position:absolute;right:-9999px}
     .skip:focus{position:static;display:inline-block;background:var(--accent);color:#fff;padding:8px;border-radius:6px}
+    /* engine tiles rendered by the checker script */
+    #engines>div{background:var(--panel2)!important;border-color:var(--line)!important;color:var(--txt)}
   </style>
 </head>
 <body>
   <a href="#checker" class="skip" data-i18n="skip">דלג לבדיקה</a>
-  <div class="topbar">
-    <div class="brand"><div class="logo">C</div><b>Cited</b></div>
-    <button class="langtog" id="langBtn" aria-label="Switch language">English</button>
+
+  <div class="hero">
+    <div class="wrap">
+      <div class="topbar">
+        <a class="brand" href="/"><div class="logo">C</div><b>Cited</b></a>
+        <nav class="nav">
+          <a href="#how">איך זה עובד</a>
+          <a href="#plans">מחירים</a>
+          <a href="#automations">אוטומציות AI</a>
+          <a href="#faq">שאלות</a>
+          <button class="langtog" id="langBtn" aria-label="Switch language">English</button>
+        </nav>
+      </div>
+
+      <div class="herogrid">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> בדיקה חיה מול 5 מנועי AI · בעברית</div>
+          <h1 data-i18n="h1">כמה <span class="hl">מנועי ה-AI</span> מכירים וממליצים על העסק שלך?</h1>
+          <p class="sub" data-i18n="sub">לקוחות כבר לא מחפשים בגוגל — הם שואלים את ה-AI, ומקבלים כמה שמות. בדוק בחינם כמה מנועי בינה מלאכותית מכירים אותך, ממליצים עליך, וכמה לקוחות זה שווה — לפני שהמתחרים לוקחים אותם.</p>
+
+          <section class="box checker" id="checker" aria-labelledby="checkerTitle">
+            <label for="biz" id="checkerTitle" data-i18n="bizLabel">שם העסק שלך + התחום</label>
+            <div class="inrow">
+              <input id="biz" data-i18n-ph="bizPh" placeholder="שם העסק / המותג" autocomplete="off" aria-describedby="checkerTitle">
+              <input id="domain" data-i18n-ph="domainPh" placeholder="כתובת האתר (אם יש)" autocomplete="off" aria-label="website">
+              <input id="area" data-i18n-ph="areaPh" placeholder="אזור (לא חובה)" autocomplete="off" aria-label="area">
+              <button class="btn" id="go" data-i18n="checkBtn">בדוק בחינם →</button>
+            </div>
+            <div id="status" aria-live="polite" style="font-size:14px;color:var(--muted);margin-top:10px;min-height:18px"></div>
+
+            <div class="result" id="res" aria-live="polite">
+              <div class="scoreline">
+                <div class="big" id="scoreNum">0</div>
+                <div><div class="lbl" data-i18n="scoreLbl">ציון נראוּת AI</div><div class="lbl" id="verdict"></div></div>
+              </div>
+              <div id="knowsLine" style="font-size:16px;font-weight:700;margin:4px 0 12px"></div>
+              <div id="engines" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 16px"></div>
+              <div class="cmp me"><div class="top"><span data-i18n="you">העסק שלך</span><span id="mePct">0%</span></div><div class="bar"><i id="meBar" style="width:0"></i></div></div>
+              <div class="cmp them"><div class="top"><span id="rivalLbl" data-i18n="rival">המתחרה המוביל אצל ה-AI</span><span id="themPct">0%</span></div><div class="bar"><i id="themBar" style="width:0"></i></div></div>
+              <div id="details"></div>
+
+              <div class="cta">
+                <p data-i18n="ctaText">רוצה את הדוח המלא — על 5 המנועים, אילו שאלות מפספסות אותך, ומה בדיוק לתקן?</p>
+                <div class="inrow">
+                  <input id="email" type="email" data-i18n-ph="emailPh" placeholder="האימייל שלך" autocomplete="off" aria-label="email">
+                  <button class="btn2" id="send" data-i18n="sendBtn">שלחו לי את הדוח</button>
+                </div>
+                <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--muted);margin-top:10px;cursor:pointer">
+                  <input type="checkbox" id="consent" style="margin-top:4px;flex:none;min-height:0">
+                  <span data-i18n="consentText">אני מאשר/ת לקבל את הדוח המלא ועדכונים במייל מ-Cited. ניתן להסיר בכל עת.</span>
+                </label>
+                <div class="thanks" id="thanks" data-i18n="thanks">תודה! הדוח המלא בדרך אליך.</div>
+              </div>
+            </div>
+          </section>
+          <div class="enginechips"><span class="chip">ChatGPT</span><span class="chip">Claude</span><span class="chip">Gemini</span><span class="chip">Perplexity</span><span class="chip">Grok</span></div>
+        </div>
+
+        <aside class="sample" aria-label="דוגמה לתוצאה">
+          <div class="head"><b style="font-size:17px;color:var(--ink)">מרפאת שיניים · חיפה</b><span class="tag">דוגמה להמחשה</span></div>
+          <div class="ring"><b>34</b><div><div style="font-weight:700">ציון נראוּת AI</div><div style="color:var(--muted);font-size:14px">2 מתוך 5 מנועים מכירים אותך</div></div></div>
+          <div class="erow"><span>ChatGPT</span><span class="bar"><i style="width:67%"></i></span><span>67%</span></div>
+          <div class="erow"><span>Gemini</span><span class="bar"><i style="width:33%"></i></span><span>33%</span></div>
+          <div class="erow"><span>Claude</span><span class="bar"><i class="low" style="width:6%"></i></span><span>0%</span></div>
+          <div class="erow"><span>Perplexity</span><span class="bar"><i class="low" style="width:6%"></i></span><span>0%</span></div>
+          <div class="erow"><span>Grok</span><span class="bar"><i class="low" style="width:6%"></i></span><span>0%</span></div>
+          <div class="miss"><b>לא מוזכר:</b> "רופא שיניים לחירום בחיפה" — במקומך הומלצו 2 מרפאות מתחרות.</div>
+        </aside>
+      </div>
+    </div>
   </div>
 
-  <h1 data-i18n="h1">כמה <span class="hl">מנועי ה-AI</span> מכירים וממליצים על העסק שלך?</h1>
-  <p class="sub" data-i18n="sub">לקוחות כבר לא מחפשים בגוגל — הם שואלים את ה-AI, ומקבלים כמה שמות. בדוק בחינם כמה מנועי בינה מלאכותית מכירים אותך, ממליצים עליך, וכמה לקוחות זה שווה — לפני שהמתחרים לוקחים אותם.</p>
-
-  <section class="box checker" id="checker" aria-labelledby="checkerTitle">
-    <label for="biz" id="checkerTitle" data-i18n="bizLabel">שם העסק שלך + התחום</label>
-    <div class="inrow">
-      <input id="biz" data-i18n-ph="bizPh" placeholder="שם העסק / המותג" autocomplete="off" aria-describedby="checkerTitle">
-      <input id="domain" data-i18n-ph="domainPh" placeholder="כתובת האתר (אם יש)" autocomplete="off" aria-label="website">
-      <input id="area" data-i18n-ph="areaPh" placeholder="אזור (לא חובה)" autocomplete="off" aria-label="area">
-      <button class="btn" id="go" data-i18n="checkBtn">בדוק בחינם →</button>
-    </div>
-    <div id="status" aria-live="polite" style="font-size:13px;color:var(--muted);margin-top:10px;min-height:18px"></div>
-
-    <div class="result" id="res" aria-live="polite">
-      <div class="scoreline">
-        <div class="big" id="scoreNum">0</div>
-        <div><div class="lbl" data-i18n="scoreLbl">ציון נראוּת AI</div><div class="lbl" id="verdict"></div></div>
-      </div>
-      <div id="knowsLine" style="font-size:15px;font-weight:700;margin:4px 0 12px"></div>
-      <div id="engines" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px"></div>
-      <div class="cmp me"><div class="top"><span data-i18n="you">העסק שלך</span><span id="mePct">0%</span></div><div class="bar"><i id="meBar" style="width:0"></i></div></div>
-      <div class="cmp them"><div class="top"><span id="rivalLbl" data-i18n="rival">המתחרה המוביל אצל ה-AI</span><span id="themPct">0%</span></div><div class="bar"><i id="themBar" style="width:0"></i></div></div>
-      <div id="details"></div>
-
-      <div class="cta">
-        <p data-i18n="ctaText">רוצה את הדוח המלא — על 5 המנועים, אילו שאלות מפספסות אותך, ומה בדיוק לתקן?</p>
-        <div class="inrow">
-          <input id="email" type="email" data-i18n-ph="emailPh" placeholder="האימייל שלך" autocomplete="off" aria-label="email">
-          <button class="btn2" id="send" data-i18n="sendBtn">שלחו לי את הדוח</button>
-        </div>
-        <label style="display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--muted);margin-top:9px;cursor:pointer">
-          <input type="checkbox" id="consent" style="margin-top:2px;flex:none">
-          <span data-i18n="consentText">אני מאשר/ת לקבל את הדוח המלא ועדכונים במייל מ-Cited. ניתן להסיר בכל עת.</span>
-        </label>
-        <div class="thanks" id="thanks" data-i18n="thanks">תודה! הדוח המלא בדרך אליך.</div>
+  <section class="band" id="how">
+    <div class="wrap">
+      <h2 data-i18n="howTitle">איך זה עובד</h2>
+      <p class="lead">שלושה צעדים, פחות מדקה, בלי הרשמה.</p>
+      <div class="steps">
+        <div class="box"><div class="num">1</div><h3>קוראים את האתר שלך</h3><p>הבדיקה מבינה מה העסק עושה ובאיזה תחום, כדי לשאול בדיוק את השאלות שהלקוחות שלך שואלים.</p></div>
+        <div class="box"><div class="num">2</div><h3>שואלים 5 מנועי AI כמו לקוח</h3><p>ChatGPT, Claude, Gemini, Perplexity ו-Grok — כל אחד עם חיפוש ברשת, בזמן אמת.</p></div>
+        <div class="box"><div class="num">3</div><h3>ציון, מתחרים ותוכנית</h3><p>ציון לכל מנוע, מי מוזכר במקומך, ומה לתקן קודם — מותאם בדיוק לתוצאות שלך.</p></div>
       </div>
     </div>
   </section>
 
-  <h2 data-i18n="howTitle">איך זה עובד</h2>
-  <div class="box">
-    <div class="faq-item"><div class="q">1. קוראים את האתר שלך</div><p>הבדיקה ניגשת לאתר שלך, מבינה מה אתה עושה ובאיזה תחום — כדי לשאול את ה-AI בדיוק את השאלות הנכונות.</p></div>
-    <div class="faq-item"><div class="q">2. שואלים את מנועי ה-AI כמו לקוח אמיתי</div><p>אנחנו מריצים מול מנועי ה-AI את השאלות שלקוחות באמת שואלים בתחום שלך, ובודקים אם — ואיך — אתה מוזכר מול המתחרים.</p></div>
-    <div class="faq-item"><div class="q">3. מודדים ונותנים תוכנית</div><p>מקבלים ציון לכל מנוע, רשימת מתחרים שה-AI מעדיף, והמלצות מותאמות בדיוק לתוצאות שלך — מה לתקן קודם.</p></div>
-  </div>
-
-  <h2 data-i18n="pricingTitle">מסלולים</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-    <div class="box" style="margin:0">
-      <div style="font-weight:800;font-size:16px">חינם</div>
-      <div style="color:var(--muted);font-size:12px;margin-bottom:9px">₪0 · מתחילים כאן</div>
-      <ul style="font-size:12.5px;color:#cdd5e4;margin:0 16px 12px;line-height:1.8">
-        <li>בדיקת נראוּת מהירה</li><li>ציון כולל וטבלת מנועים</li><li>המלצות ראשונות לשיפור</li>
-      </ul>
-      <a class="btn" href="#checker" style="display:block;text-align:center;font-size:13px;padding:10px">בדוק עכשיו</a>
+  <section class="band alt" id="plans">
+    <div class="wrap">
+      <h2 data-i18n="pricingTitle">מסלולים</h2>
+      <p class="lead">מתחילים בחינם. משלמים רק כשרוצים את התמונה המלאה או שנעשה את העבודה בשבילכם.</p>
+      <div class="plans">
+        <div class="box plan" style="margin:0">
+          <h3>בדיקה מהירה</h3><div class="price">₪0</div><div class="per">בלי הרשמה</div>
+          <ul><li>3 שאלות לקוחות</li><li>5 מנועי AI</li><li>ציון והמלצות ראשונות</li></ul>
+          <a class="btn" href="#checker">בדוק עכשיו</a>
+        </div>
+        <div class="box plan featured" style="margin:0">
+          <span class="badge">הכי משתלם</span>
+          <h3>דוח נראוּת מלא</h3><div class="price">₪690</div><div class="per">חד-פעמי · <span class="soon">בקרוב</span></div>
+          <ul><li>20 שאלות לקוחות</li><li>כל שאלה כמה פעמים, 5 מנועים</li><li>מי מוזכר במקומך ומאיזה מקורות</li><li>5 תיקונים לפי סדר עדיפות</li></ul>
+          <button class="btn2" data-plan="report">שריינו מקום</button>
+        </div>
+        <div class="box plan" style="margin:0">
+          <h3>מעקב חודשי</h3><div class="price">₪249</div><div class="per">לחודש · <span class="soon">בקרוב</span></div>
+          <ul><li>בדיקה חוזרת כל חודש</li><li>מה השתנה ולמה</li><li>התראה כשמתחרה עוקף אותך</li></ul>
+          <button class="btn2 btnghost" data-plan="monitor">שריינו מקום</button>
+        </div>
+        <div class="box plan" style="margin:0">
+          <h3>עושים בשבילכם</h3><div class="price">₪1,490</div><div class="per">לחודש · <span class="soon">בקרוב</span></div>
+          <ul><li>כל מה שבמעקב</li><li>כותבים ומפרסמים את התיקונים</li><li>פרופיל גוגל, ביקורות, תוכן</li></ul>
+          <button class="btn2 btnghost" data-plan="done-for-you">שריינו מקום</button>
+        </div>
+      </div>
+      <div class="box wl">
+        <p data-i18n="wlText">המסלולים בתשלום בפיתוח. השאירו מייל ותהיו הראשונים לקבל אותם — במחיר השקה מיוחד.</p>
+        <div class="inrow">
+          <input id="wlEmail" type="email" data-i18n-ph="emailPh" placeholder="האימייל שלך" autocomplete="off" aria-label="waitlist email">
+          <button class="btn2" id="wlSend" data-i18n="wlBtn">הצטרפו לרשימה</button>
+        </div>
+        <div class="thanks" id="wlThanks" data-i18n="wlThanks">תודה! נעדכן אתכם ראשונים כשהמסלול מוכן.</div>
+      </div>
     </div>
-    <div class="box" style="margin:0;border-color:var(--accent)">
-      <div style="font-weight:800;font-size:16px">Premium <span style="font-size:11px;color:var(--warn)">בקרוב</span></div>
-      <div style="color:var(--muted);font-size:12px;margin-bottom:9px">דוח מלא + מעקב</div>
-      <ul style="font-size:12.5px;color:#cdd5e4;margin:0 16px 12px;line-height:1.8">
-        <li>דוח מלא בכל המנועים</li><li>מעקב חודשי אוטומטי</li><li>התראה כשמתחרה עוקף אותך</li><li>תוכנית תיקון מפורטת</li>
-      </ul>
-      <button class="btn2" data-plan="premium" style="width:100%;border:none;font-size:13px;padding:10px;cursor:pointer">רשימת המתנה</button>
+  </section>
+
+  <section class="band" id="automations">
+    <div class="wrap">
+      <h2>אוטומציות AI לעסק</h2>
+      <p class="lead">אחרי שה-AI מכיר אתכם, תנו לו גם לעבוד בשבילכם. חבילות מוכנות, מחיר קבוע, בלי פרויקט ארוך.</p>
+      <div class="autos">
+        <div class="box"><div class="num">💬</div><h3>עונה במקומך</h3><p>בוט באתר ובוואטסאפ שעונה על שאלות נפוצות, נותן מחירים ושעות, וקובע תורים — 24/7.</p></div>
+        <div class="box"><div class="num">⭐</div><h3>ביקורות אוטומטיות</h3><p>אחרי כל שירות נשלחת ללקוח בקשה לביקורת בגוגל. יותר ביקורות = יותר המלצות של ה-AI.</p></div>
+        <div class="box"><div class="num">🧭</div><h3>אתר שה-AI מבין</h3><p>שאלות ותשובות, נתונים מובנים ופרופיל עסק — נבנים אוטומטית מתוך הבדיקה שלכם.</p></div>
+      </div>
+      <p style="margin-top:16px"><button class="btn2" data-plan="automations">רוצה לשמוע כשזה מוכן</button></p>
     </div>
-    <div class="box" style="margin:0">
-      <div style="font-weight:800;font-size:16px">Gold <span style="font-size:11px;color:var(--warn)">בקרוב</span></div>
-      <div style="color:var(--muted);font-size:12px;margin-bottom:9px">אנחנו מיישמים בשבילך</div>
-      <ul style="font-size:12.5px;color:#cdd5e4;margin:0 16px 12px;line-height:1.8">
-        <li>כל מה שב-Premium</li><li>אנחנו מבצעים את התיקונים בפועל</li><li>ליווי אישי וצמוד</li>
-      </ul>
-      <button class="btn2" data-plan="gold" style="width:100%;border:none;font-size:13px;padding:10px;cursor:pointer">רשימת המתנה</button>
+  </section>
+
+  <section class="band alt">
+    <div class="wrap">
+      <h2 data-i18n="whatTitle">מה זה נראוּת AI, ולמה זה קריטי לעסק שלך ב-2027</h2>
+      <p class="lead" data-i18n="whatBody" style="max-width:900px">היום, כשלקוח רוצה רואה חשבון, מרפאה או ספק, הוא שואל את ChatGPT או את Gemini — ומקבל תשובה אחת עם כמה שמות. אם העסק שלך לא ברשימה, הלקוח לא יודע שאתה קיים. נראוּת AI (באנגלית GEO) היא המידה שבה מנועי הבינה המלאכותית מזכירים וממליצים עליך כשלקוחות שואלים על התחום שלך.</p>
+      <h3 data-i18n="byFieldTitle" style="font-size:20px;color:var(--ink);margin:6px 0 8px">נראוּת AI לפי תחום</h3>
+      <p data-i18n="byFieldBody" style="color:var(--muted);margin-bottom:8px">מדריכים ייעודיים לפי תחום — איך ה-AI ממליץ על עסקים בתחום שלך, ומה לעשות כדי להופיע:</p>
+      <div class="fields">
+        <a href="/geo/accountants.html">רואי חשבון</a><a href="/geo/plumbers.html">אינסטלטורים</a><a href="/geo/lawyers.html">עורכי דין</a><a href="/geo/dentists.html">רופאי שיניים</a><a href="/geo/garages.html">מוסכים</a><a href="/geo/restaurants.html">מסעדות</a>
+      </div>
     </div>
-  </div>
-  <div class="box" style="margin-top:10px">
-    <p style="font-size:13px;margin-bottom:9px" data-i18n="wlText">המסלולים בתשלום בפיתוח. השאירו מייל ותהיו הראשונים לקבל אותם — במחיר השקה מיוחד.</p>
-    <div class="inrow">
-      <input id="wlEmail" type="email" data-i18n-ph="emailPh" placeholder="האימייל שלך" autocomplete="off" aria-label="waitlist email">
-      <button class="btn2" id="wlSend" data-i18n="wlBtn">הצטרפו לרשימה</button>
+  </section>
+
+  <section class="band" id="faq">
+    <div class="wrap" style="max-width:880px">
+      <h2 data-i18n="faqTitle">שאלות נפוצות</h2>
+      <div class="box">
+        <div class="faq-item"><div class="q" data-i18n="q1">איך ChatGPT בוחר על מי להמליץ?</div><p data-i18n="a1">המנועים שואבים משמות שחוזרים במקורות שהם סומכים עליהם — אתרים מוכרים, ביקורות, דירוגים ותוכן ברור. מי שנוכח שם, מוזכר. מי שלא, נעלם.</p></div>
+        <div class="faq-item"><div class="q" data-i18n="q2">איך בודקים אם ChatGPT ממליץ על העסק שלי?</div><p data-i18n="a2">שואלים את מנועי ה-AI את השאלות שהלקוחות שלך שואלים, ובודקים אם ואיך העסק מוזכר מול המתחרים. Cited עושה את זה אוטומטית מול ChatGPT, Claude, Gemini, Perplexity ו-Grok, כל אחד עם חיפוש ברשת.</p></div>
+        <div class="faq-item"><div class="q" data-i18n="q3">איך משפרים נראוּת ב-AI?</div><p data-i18n="a3">יוצרים תוכן ברור שעונה על שאלות לקוחות, בונים נוכחות במקורות שה-AI שואב מהם, ועוקבים רציף. הצעד הראשון הוא לדעת איפה אתה עומד.</p></div>
+      </div>
+      <div class="note" data-i18n="demoNote">הבדיקה חיה: היא קוראת את האתר שלך ושואלת בזמן אמת את ChatGPT, Claude, Gemini, Perplexity ו-Grok, כל אחד עם חיפוש ברשת.</div>
+      <div class="legal" id="privacy"><strong data-i18n="privTitle">מדיניות פרטיות</strong><p data-i18n="privBody">אנו שומרים את מה שאתם מזינים בבדיקה (שם העסק, האתר והאזור), את תוצאת הבדיקה ואת כתובת האימייל אם השארתם — במסד נתונים מאובטח אצל Cloudflare, כדי לשלוח לכם את הדוח ולשפר את השירות. השאלות על העסק נשלחות לבדיקה למנועי ה-AI (OpenAI, Anthropic, Google, Perplexity ו-xAI). כתובת ה-IP נשמרת רק בצורה מוצפנת חד-כיוונית, למניעת שימוש לרעה. איננו מוכרים מידע לצד שלישי. ניתן לבקש מחיקה בכל עת בתשובה לכל מייל מאיתנו. האתר עושה שימוש ב-Google AdSense, שעשוי להשתמש בעוגיות.</p></div>
+      <div class="legal" id="terms"><strong data-i18n="termsTitle">תנאי שימוש</strong><p data-i18n="termsBody">השירות ניתן כפי שהוא. תוצאות הבדיקה המהירה הן הערכה להמחשה בלבד ואינן מהוות ייעוץ. השימוש באתר מהווה הסכמה לתנאים אלה.</p></div>
     </div>
-    <div class="thanks" id="wlThanks" data-i18n="wlThanks">תודה! עדכנו אתכם ראשונים כשהמסלול מוכן.</div>
-  </div>
+  </section>
 
-  <h2 data-i18n="whatTitle">מה זה נראוּת AI, ולמה זה קריטי לעסק שלך ב-2027</h2>
-  <div class="box"><p data-i18n="whatBody">היום, כשלקוח רוצה רואה חשבון, מרפאה או ספק, הוא שואל את ChatGPT או את Gemini — ומקבל תשובה אחת עם כמה שמות. אם העסק שלך לא ברשימה, הלקוח לא יודע שאתה קיים. נראוּת AI (באנגלית GEO) היא המידה שבה מנועי הבינה המלאכותית מזכירים וממליצים עליך כשלקוחות שואלים על התחום שלך.</p></div>
-
-  <h2 data-i18n="faqTitle">שאלות נפוצות</h2>
-  <div class="box">
-    <div class="faq-item"><div class="q" data-i18n="q1">איך ChatGPT בוחר על מי להמליץ?</div><p data-i18n="a1">המנועים שואבים משמות שחוזרים במקורות שהם סומכים עליהם — אתרים מוכרים, ביקורות, דירוגים ותוכן ברור. מי שנוכח שם, מוזכר. מי שלא, נעלם.</p></div>
-    <div class="faq-item"><div class="q" data-i18n="q2">איך בודקים אם ChatGPT ממליץ על העסק שלי?</div><p data-i18n="a2">שואלים את מנועי ה-AI את השאלות שהלקוחות שלך שואלים, ובודקים אם ואיך העסק מוזכר מול המתחרים. Cited עושה את זה אוטומטית, על פני חמישה מנועים, ועוקב לאורך זמן.</p></div>
-    <div class="faq-item"><div class="q" data-i18n="q3">איך משפרים נראוּת ב-AI?</div><p data-i18n="a3">יוצרים תוכן ברור שעונה על שאלות לקוחות, בונים נוכחות במקורות שה-AI שואב מהם, ועוקבים רציף. הצעד הראשון הוא לדעת איפה אתה עומד — וזה בדיוק מה שהבדיקה למעלה נותנת.</p></div>
-  </div>
-
-  <div class="note" data-i18n="demoNote">הבדיקה המהירה כאן היא הדגמה שממחישה את העיקרון. הדוח המלא מריץ שאילתות אמת מול המנועים ומחזיר נתונים מדויקים לעסק שלך.</div>
-
-  <div class="legal" id="privacy"><strong data-i18n="privTitle">מדיניות פרטיות</strong><p data-i18n="privBody">אנו שומרים את מה שאתם מזינים בבדיקה (שם העסק, האתר והאזור), את תוצאת הבדיקה ואת כתובת האימייל אם השארתם — במסד נתונים מאובטח אצל Cloudflare, כדי לשלוח לכם את הדוח ולשפר את השירות. השאלות על העסק נשלחות לבדיקה למנועי ה-AI (OpenAI, Anthropic, Google, Perplexity ו-xAI). כתובת ה-IP נשמרת רק בצורה מוצפנת חד-כיוונית, למניעת שימוש לרעה. איננו מוכרים מידע לצד שלישי. ניתן לבקש מחיקה בכל עת בתשובה לכל מייל מאיתנו. האתר עושה שימוש ב-Google AdSense, שעשוי להשתמש בעוגיות.</p></div>
-  <div class="legal" id="terms"><strong data-i18n="termsTitle">תנאי שימוש</strong><p data-i18n="termsBody">השירות ניתן כפי שהוא. תוצאות הבדיקה המהירה הן הערכה להמחשה בלבד ואינן מהוות ייעוץ. השימוש באתר מהווה הסכמה לתנאים אלה.</p></div>
-
-  <h2 data-i18n="byFieldTitle">נראוּת AI לפי תחום</h2>
-  <div class="box">
-    <p data-i18n="byFieldBody" style="margin-bottom:8px">מדריכים ייעודיים לפי תחום — איך ה-AI ממליץ על עסקים בתחום שלך, ומה לעשות כדי להופיע:</p>
-    <div style="line-height:2.1;font-size:14.5px">
-      <a href="/geo/accountants.html">רואי חשבון</a> ·
-      <a href="/geo/plumbers.html">אינסטלטורים</a> ·
-      <a href="/geo/lawyers.html">עורכי דין</a> ·
-      <a href="/geo/dentists.html">רופאי שיניים</a> ·
-      <a href="/geo/garages.html">מוסכים</a> ·
-      <a href="/geo/restaurants.html">מסעדות</a>
-    </div>
-  </div>
-
-  <footer>
-    <div>Cited · <span data-i18n="footTag">בדיקת נראוּת AI בעברית</span> · ChatGPT · Claude · Gemini · Google AI · Perplexity</div>
+  <footer class="wrap">
+    <div>Cited · <span data-i18n="footTag">בדיקת נראוּת AI בעברית</span> · ChatGPT · Claude · Gemini · Perplexity · Grok</div>
     <div><a onclick="toggleLegal('privacy')" data-i18n="privLink">מדיניות פרטיות</a> · <a onclick="toggleLegal('terms')" data-i18n="termsLink">תנאי שימוש</a></div>
   </footer>
+
 
 <script>
 const I18N={
