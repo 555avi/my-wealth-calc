@@ -14,8 +14,8 @@
 // Leads: POST /api/lead saves the person + emails the full report, IF BREVO_API_KEY is set.
 
 const D = {
-  GEMINI_ENGINE_MODEL: "gemini-3.5-flash",
-  GEMINI_JUDGE_MODEL: "gemini-3.5-flash",
+  GEMINI_ENGINE_MODEL: "gemini-2.5-flash-lite",
+  GEMINI_JUDGE_MODEL: "gemini-2.5-flash-lite",
   OPENAI_ENGINE_MODEL: "gpt-5.5",
   OPENAI_JUDGE_MODEL: "gpt-5.5",
   WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
@@ -60,7 +60,9 @@ function viaOpenRouter(env, id) {
 // Workers AI (open model, no web search) does not reflect what customers see: ALLOW_PREVIEW="1" only.
 function liveEngineIds(env) {
   const ids = [];
+  if (env.GEMINI_API_KEY) ids.push("gemini");   // free, direct, most reliable: first (plans the questions)
   for (const id of ["openai", "claude", "gemini", "perplexity", "grok"]) {
+    if (ids.includes(id)) continue;
     if (id === "gemini" && env.GEMINI_API_KEY) ids.push(id);
     else if (id === "openai" && env.OPENAI_API_KEY) ids.push(id);
     else if (viaOpenRouter(env, id)) ids.push(id);
@@ -215,8 +217,10 @@ function modelOf(env, id, role) {
 }
 async function ask(env, id, { input, web = false, jsonOut = false }) {
   // One cheap, consistent judge for every engine when OpenRouter is available.
-  if (jsonOut && env.OPENROUTER_API_KEY && env.OR_ENGINES !== "0")
-    return callOpenRouter(env, { model: env.OR_JUDGE_MODEL || OR_JUDGE_MODEL, input, jsonOut: true });
+  if (jsonOut && env.OPENROUTER_API_KEY && env.OR_ENGINES !== "0") {
+    try { return await callOpenRouter(env, { model: env.OR_JUDGE_MODEL || OR_JUDGE_MODEL, input, jsonOut: true }); }
+    catch (e) { if (env.GEMINI_API_KEY) return callGemini(env, { model: env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL, input, web: false, jsonOut: true }); throw e; }
+  }
   if (viaOpenRouter(env, id))
     return callOpenRouter(env, { model: env["OR_MODEL_" + id.toUpperCase()] || OR_MODELS[id], input, jsonOut, web });
   const model = modelOf(env, id, jsonOut ? "judge" : "engine");
