@@ -76,12 +76,12 @@ function liveEngineIds(env) {
 
 // Simple per-IP daily limit on the edge cache (no extra setup). Per data-center, so it is a
 // deterrent against abuse, not a hard global quota.
-async function overLimit(request, env) {
+async function overLimit(request, env, bucket = "check") {
   const limit = Number(env.DAILY_LIMIT || D.DAILY_LIMIT);
   if (!limit || typeof caches === "undefined") return false;
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const day = new Date().toISOString().slice(0, 10);
-  const key = new Request(`https://cited-rate.internal/${encodeURIComponent(ip)}/${day}`);
+  const key = new Request(`https://cited-rate.internal/${bucket}/${encodeURIComponent(ip)}/${day}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   const count = hit ? Number(await hit.text()) || 0 : 0;
@@ -338,9 +338,169 @@ async function runEngine(env, id, { business, domain, questions }) {
   return { per, mentions, total, score: Math.round((mentions / Math.max(total, 1)) * 100) };
 }
 
+// --- free technical audit of the business website (no AI, no cost) -----------------------
+// Checks what actually decides whether AI engines can read, understand and cite the site.
+const AI_BOTS = [
+  ["GPTBot", "ChatGPT (אימון)"], ["OAI-SearchBot", "ChatGPT (חיפוש)"], ["ChatGPT-User", "ChatGPT (גלישה)"],
+  ["ClaudeBot", "Claude"], ["Claude-SearchBot", "Claude (חיפוש)"], ["PerplexityBot", "Perplexity"],
+  ["Google-Extended", "Gemini"], ["Applebot-Extended", "Apple AI"],
+];
+const UA = "Mozilla/5.0 (compatible; CitedBot/1.0; +https://mycapitalcalc.com/method.html)";
+
+function siteBase(domain) {
+  let u = (domain || "").trim();
+  if (!u) return null;
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { const x = new URL(u); return x.protocol + "//" + x.host; } catch (_) { return null; }
+}
+async function getText(url, ua = UA, ms = 8000) {
+  const t = Date.now();
+  try {
+    const r = await tFetch(url, { headers: { "User-Agent": ua, "Accept-Language": "he,en;q=0.8" }, redirect: "follow" }, ms);
+    const body = r.ok ? (await r.text()).slice(0, 400000) : "";
+    return { ok: r.ok, status: r.status, body, ms: Date.now() - t, url: r.url || url };
+  } catch (e) { return { ok: false, status: 0, body: "", ms: Date.now() - t, url }; }
+}
+// robots.txt: which AI bots are blocked from the whole site
+function robotsBlocked(txt) {
+  const groups = []; let cur = null;
+  for (const raw of (txt || "").split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim(); if (!line) continue;
+    const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i); if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === "user-agent") { if (!cur || cur.rules.length) { cur = { agents: [], rules: [] }; groups.push(cur); } cur.agents.push(v.toLowerCase()); }
+    else if ((k === "disallow" || k === "allow") && cur) cur.rules.push([k, v]);
+  }
+  const blocksAll = (g) => g.rules.some(([k, v]) => k === "disallow" && v === "/") && !g.rules.some(([k, v]) => k === "allow" && (v === "/" || v === ""));
+  return AI_BOTS.filter(([bot]) => {
+    const own = groups.find((g) => g.agents.includes(bot.toLowerCase()));
+    const g = own || groups.find((x) => x.agents.includes("*"));
+    return g ? blocksAll(g) : false;
+  }).map(([, name]) => name);
+}
+const stripTags = (h) => h.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+  .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+function jsonLdTypes(html) {
+  const types = new Set(); let hasAddress = false, hasPhone = false, hasReviews = false;
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let d; try { d = JSON.parse(m[1].trim()); } catch (_) { continue; }
+    const walk = (o) => {
+      if (Array.isArray(o)) return o.forEach(walk);
+      if (!o || typeof o !== "object") return;
+      const t = o["@type"]; (Array.isArray(t) ? t : t ? [t] : []).forEach((x) => types.add(String(x)));
+      if (o.address) hasAddress = true; if (o.telephone) hasPhone = true; if (o.aggregateRating || o.review) hasReviews = true;
+      Object.values(o).forEach((v) => typeof v === "object" && walk(v));
+    };
+    walk(d);
+  }
+  return { types: [...types], hasAddress, hasPhone, hasReviews };
+}
+
+async function auditSite(domain, area) {
+  const base = siteBase(domain);
+  if (!base) return null;
+  const [home, robots, llms, sitemap, asAI] = await Promise.all([
+    getText(base + "/"), getText(base + "/robots.txt"), getText(base + "/llms.txt"), getText(base + "/sitemap.xml"),
+    getText(base + "/", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"),
+  ]);
+  const checks = [];
+  const add = (id, status, title, detail, fix) => checks.push({ id, status, title, detail, fix: status === "pass" ? null : fix });
+
+  if (!home.ok) {
+    add("reach", "fail", "האתר נגיש", `לא הצלחנו לפתוח את האתר (קוד ${home.status || "אין תגובה"}).`, "ודאו שהכתובת נכונה ושהאתר עולה. אם האתר לא נפתח לנו, הוא כנראה לא נפתח גם למנועי ה-AI.");
+    return { url: base, checks, passed: 0, total: checks.length, score: 0, reachable: false };
+  }
+  const html = home.body, text = stripTags(html), words = text.split(" ").filter(Boolean).length;
+  const lower = html.toLowerCase();
+
+  add("https", home.url.startsWith("https://") ? "pass" : "fail", "אתר מאובטח (HTTPS)",
+    home.url.startsWith("https://") ? "האתר נטען ב-HTTPS." : "האתר נטען בלי HTTPS.",
+    "הפעילו תעודת SSL (ברוב חברות האחסון זה חינם). מנועים ומשתמשים סומכים פחות על אתר לא מאובטח.");
+  add("speed", home.ms < 2500 ? "pass" : home.ms < 5000 ? "warn" : "fail", "מהירות טעינה",
+    `עמוד הבית ענה תוך ${(home.ms / 1000).toFixed(1)} שניות.`,
+    "האתר איטי. מנועי AI מוותרים על עמודים שלא נטענים מהר. כווצו תמונות ושקלו אחסון מהיר יותר.");
+
+  const blocked = robots.ok ? robotsBlocked(robots.body) : [];
+  add("robots", blocked.length ? "fail" : "pass", "בוטים של AI מורשים לקרוא את האתר",
+    blocked.length ? `קובץ robots.txt חוסם את: ${blocked.join(", ")}.` : (robots.ok ? "קובץ robots.txt לא חוסם את בוטי ה-AI המרכזיים." : "אין קובץ robots.txt, כך שאף בוט לא חסום."),
+    "הסירו את החסימה (Disallow: /) עבור הבוטים האלה בקובץ robots.txt. כל עוד הם חסומים, המנועים האלה לא יכולים לקרוא אתכם.");
+  const fwBlock = asAI.status === 403 || asAI.status === 401 || (asAI.status >= 400 && home.ok);
+  add("firewall", fwBlock ? "fail" : "pass", "השרת לא חוסם בוטים של AI",
+    fwBlock ? `כשנכנסנו כמו הבוט של ChatGPT, השרת החזיר שגיאה ${asAI.status}.` : "השרת מחזיר את האתר גם לבוט של ChatGPT.",
+    "השרת או חומת האש (למשל Cloudflare) חוסמים בוטים של AI. כבו את חסימת ה-AI Bots בהגדרות האבטחה, או אשרו במפורש את GPTBot, ClaudeBot ו-PerplexityBot.");
+
+  const jsOnly = words < 80 && /<script/i.test(html);
+  add("text", words >= 300 ? "pass" : words >= 80 ? "warn" : "fail", "יש תוכן שה-AI יכול לקרוא",
+    jsOnly ? `בעמוד הבית יש רק ${words} מילים בקוד. כנראה שהתוכן נטען ב-JavaScript, ורוב בוטי ה-AI לא מריצים JavaScript.` : `בעמוד הבית יש כ-${words} מילים קריאות.`,
+    jsOnly ? "ודאו שהטקסט קיים בקוד של העמוד (רינדור בצד השרת), ולא רק אחרי טעינת סקריפטים." : "הוסיפו לעמוד הבית טקסט ברור: מה אתם עושים, לאיזה לקוחות, באיזה אזור, ומה מייחד אתכם. לפחות 300 מילים.");
+
+  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.trim() || "";
+  const desc = (html.match(/<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i) || html.match(/<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i) || [])[1] || "";
+  add("meta", title && desc.length >= 50 ? "pass" : title ? "warn" : "fail", "כותרת ותיאור לעמוד",
+    `כותרת: ${title ? "״" + title.slice(0, 70) + "״" : "חסרה"} · תיאור: ${desc ? desc.length + " תווים" : "חסר"}.`,
+    "כתבו כותרת ותיאור (meta description) שאומרים במשפט אחד מה העסק עושה ואיפה. מזה המנועים לומדים במה לשייך אתכם.");
+  const h1 = (html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1];
+  add("h1", h1 && stripTags(h1) ? "pass" : "warn", "כותרת ראשית (H1)",
+    h1 ? `הכותרת הראשית: ״${stripTags(h1).slice(0, 70)}״.` : "אין כותרת ראשית בעמוד הבית.",
+    "הוסיפו כותרת H1 אחת שמתארת את השירות והאזור, למשל: ״מרפאת שיניים בחיפה — טיפולי שיניים ושתלים״.");
+
+  const ld = jsonLdTypes(html);
+  const bizType = ld.types.find((t) => /LocalBusiness|Organization|Dentist|Physician|MedicalBusiness|Store|Restaurant|ProfessionalService|LegalService|Attorney|AccountingService|HomeAndConstructionBusiness|AutomotiveBusiness|HealthAndBeautyBusiness|LodgingBusiness|FoodEstablishment/i.test(t));
+  add("schema", bizType && ld.hasAddress && ld.hasPhone ? "pass" : bizType ? "warn" : "fail", "סימון מובנה לעסק (Schema)",
+    bizType ? `נמצא סימון מסוג ${bizType}${ld.hasAddress ? "" : ", בלי כתובת"}${ld.hasPhone ? "" : ", בלי טלפון"}.` : (ld.types.length ? `נמצא סימון (${ld.types.slice(0, 3).join(", ")}), אבל לא סימון של עסק.` : "אין סימון מובנה בכלל."),
+    "הוסיפו קוד JSON-LD מסוג LocalBusiness עם שם, כתובת, טלפון, שעות ואזור שירות. זו הדרך הכי ישירה להגיד למנועים מי אתם ואיפה.");
+  const faq = ld.types.includes("FAQPage") || /שאלות\s*(ו)?(תשובות|נפוצות)|faq/i.test(text);
+  add("faq", faq ? "pass" : "warn", "שאלות ותשובות באתר",
+    faq ? "יש באתר תוכן של שאלות ותשובות." : "לא מצאנו באתר שאלות ותשובות.",
+    "בנו דף שאלות ותשובות על השאלות שלקוחות שואלים (מחיר, זמנים, אזור, ״מה ההבדל בין…״). מנועי AI אוהבים לצטט תשובות כאלה.");
+
+  const phone = /(\+972[-\s]?|0)(5\d|[2-4]|[89]|7\d)[-\s]?\d{3}[-\s]?\d{4}/.test(text) || /href=["']tel:/i.test(html);
+  add("phone", phone ? "pass" : "warn", "טלפון גלוי באתר",
+    phone ? "מספר טלפון מופיע באתר." : "לא מצאנו מספר טלפון בעמוד הבית.",
+    "הציגו טלפון בטקסט רגיל (לא רק בתמונה), אותו מספר בדיוק כמו בפרופיל העסק בגוגל ובאתרי המדריכים.");
+  if (area) {
+    const a = norm(area), inText = a && norm(text).includes(a);
+    add("area", inText ? "pass" : "warn", "האזור מופיע באתר",
+      inText ? `״${area}״ מופיע בעמוד הבית.` : `״${area}״ לא מופיע בעמוד הבית.`,
+      `כתבו במפורש באתר שאתם עובדים ב${area} ובסביבה. כשלקוח שואל על ${area}, המנוע מחפש עסקים שמזכירים את המקום.`);
+  }
+  const he = /lang=["']he/i.test(html) || /[א-ת]{3,}/.test(text);
+  add("hebrew", he ? "pass" : "warn", "תוכן בעברית",
+    he ? "האתר כתוב בעברית." : "לא מצאנו תוכן בעברית.",
+    "לקוחות בישראל שואלים את ה-AI בעברית. בלי תוכן בעברית קשה למנוע להתאים אתכם לשאלה.");
+  const about = /אודות|עלינו|about/i.test(text) || /href=["'][^"']*(about|odot|אודות)/i.test(html);
+  add("about", about ? "pass" : "warn", "דף ״אודות״",
+    about ? "יש קישור לדף אודות." : "לא מצאנו דף אודות.",
+    "דף אודות עם שמות, ניסיון, הסמכות ושנות פעילות. מנועים מעדיפים להמליץ על עסק שאפשר לזהות מי עומד מאחוריו.");
+  const social = (html.match(/(facebook\.com|instagram\.com|linkedin\.com|youtube\.com|tiktok\.com|g\.page|maps\.google|goo\.gl\/maps|maps\.app\.goo\.gl)/gi) || []).length;
+  add("profiles", social ? "pass" : "warn", "קישורים לפרופילים ברשת",
+    social ? "יש קישורים לרשתות או למפות גוגל." : "אין קישורים לרשתות חברתיות או לגוגל מפות.",
+    "קשרו מהאתר לפרופיל העסק בגוגל ולרשתות. זה עוזר למנועים לחבר בין האתר לביקורות ולאזכורים שלכם.");
+  add("sitemap", sitemap.ok && /<urlset|<sitemapindex/i.test(sitemap.body) || /sitemap:/i.test(robots.body) ? "pass" : "warn", "מפת אתר (sitemap)",
+    sitemap.ok ? "נמצאה מפת אתר." : "לא נמצאה מפת אתר.",
+    "צרו sitemap.xml (ברוב מערכות האתרים זה כפתור אחד) כדי שהמנועים ימצאו את כל העמודים.");
+  const llmsOk = llms.ok && llms.body.length > 30 && !/<html/i.test(llms.body.slice(0, 300));
+  add("llms", llmsOk ? "pass" : "warn", "קובץ llms.txt",
+    llmsOk ? "יש קובץ llms.txt." : "אין קובץ llms.txt.",
+    "קובץ קצר שמסכם למנועי AI מי אתם ומה העמודים החשובים. לא חובה ואין הוכחה שהוא משפיע, אבל זה זול ולא מזיק.");
+  const noindex = /<meta[^>]+name=["']robots["'][^>]+noindex/i.test(html);
+  if (noindex) add("noindex", "fail", "העמוד פתוח לאינדוקס", "בעמוד הבית יש הוראת noindex.", "הסירו את noindex מעמוד הבית. כרגע אתם מבקשים מהמנועים לא לשמור את העמוד.");
+
+  // Blockers (AI cannot read the site at all) weigh three times more than polish items.
+  const pts = { pass: 1, warn: 0.5, fail: 0 }, heavy = new Set(["reach", "robots", "firewall", "text", "noindex"]);
+  const w = (c) => (heavy.has(c.id) ? 3 : 1);
+  const score = Math.round((checks.reduce((s, c) => s + w(c) * pts[c.status], 0) / checks.reduce((s, c) => s + w(c), 0)) * 100);
+  return { url: base, checks, passed: checks.filter((c) => c.status === "pass").length, total: checks.length, score, reachable: true, words, site_text: text.slice(0, 1800) };
+}
+
 // Tailored advice built from THIS check's real results (deterministic, clean Hebrew — no model text).
-function buildAdvice({ score, questions, competitors, engines, site_read }) {
+function buildAdvice({ score, questions, competitors, engines, site_read, audit }) {
   const tips = [];
+  if (audit && audit.reachable) {   // concrete fixes from the real site audit, worst first
+    const bad = audit.checks.filter((c) => c.status === "fail").concat(audit.checks.filter((c) => c.status === "warn"));
+    bad.slice(0, 2).forEach((c) => tips.push(`${c.title}: ${c.fix}`));
+    site_read = true;
+  }
   const missed = (questions || []).filter((q) => !q.mentioned);
   const topComp = (competitors && competitors[0]) || null;
   const blind = (engines || []).filter((e) => e.status === "live" && !e.knows);
@@ -370,7 +530,7 @@ function buildAdvice({ score, questions, competitors, engines, site_read }) {
   if (tips.length < 3) {
     tips.push("פרסמו באתר דף שאלות-ותשובות ברור על התחום שלכם — זה מה שמנועי ה-AI הכי אוהבים לצטט.");
   }
-  return tips.slice(0, 5);
+  return tips.slice(0, 6);
 }
 
 async function runCheck(env, { business, domain, area }) {
@@ -379,7 +539,8 @@ async function runCheck(env, { business, domain, area }) {
   if (!ids.length) throw new Error("no engine available");
   const baseline = ids[0];
 
-  const siteText = await fetchSite(domain);
+  const audit = await auditSite(domain, area).catch(() => null);
+  const siteText = (audit && audit.site_text) || (await fetchSite(domain));
   const plan = await planCheck(env, baseline, { business, domain, area, n, siteText });
   const { category, questions } = plan;
 
@@ -421,7 +582,7 @@ async function runCheck(env, { business, domain, area }) {
     return { id, name: m.name, sub: m.sub, status: "live", score: r.score, mentioned: r.mentions, total: r.total, knows: r.mentions > 0 };
   });
 
-  const advice = buildAdvice({ score: liveScore, questions: merged, competitors, engines, site_read: !!siteText });
+  const advice = buildAdvice({ score: liveScore, questions: merged, competitors, engines, site_read: !!siteText, audit });
 
   // Transparency: every real answer, the pages engines relied on, position and tone.
   const answers = [];
@@ -455,6 +616,7 @@ async function runCheck(env, { business, domain, area }) {
     runs: Math.max(1, Number(env.RUNS || D.RUNS)),
     preview: live.every((r) => r.id === "workersai" || r.id === "openrouter"),
     site_read: !!siteText,
+    audit: audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks } : null,
     checked_at: new Date().toISOString(),
     note: "Real check — each score comes from live queries to that engine.",
   };
@@ -619,6 +781,14 @@ export default {
       }
       return json({ keyPrefix: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim().slice(0, 3) + "…" : null, free_judge: freeJudge, engines: out }, env, 200);
     }
+    if (url.pathname === "/api/audit" && request.method === "POST") {   // free: no AI calls
+      if (await overLimit(request, { ...env, DAILY_LIMIT: env.AUDIT_DAILY_LIMIT || 30 }, "audit")) return json({ error: "יותר מדי בדיקות היום. נסו שוב מחר." }, env, 429);
+      let b; try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
+      const a = await auditSite((b.domain || "").toString(), (b.area || "").toString().trim()).catch(() => null);
+      if (!a) return json({ error: "הזינו כתובת אתר תקינה." }, env, 400);
+      delete a.site_text;
+      return json(a, env);
+    }
     if (url.pathname === "/api/result" && request.method === "GET") {
       const id = (url.searchParams.get("id") || "").replace(/[^a-z0-9]/g, "").slice(0, 16);
       const d = id && (await db(env).catch(() => null));
@@ -628,7 +798,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v10", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v11", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
