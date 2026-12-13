@@ -38,13 +38,33 @@ const META = {
 };
 const GRID_ORDER = ["openai", "claude", "gemini", "perplexity", "grok", "workersai"];
 
+// The assistants customers actually use, each queried WITH live web search through OpenRouter
+// (one key, native search for OpenAI / Anthropic / Google / xAI; Perplexity always searches).
+// Cheap tier of each family; override per engine with OR_MODEL_OPENAI etc.
+const OR_MODELS = {
+  openai: "openai/gpt-5.6-luna",
+  claude: "anthropic/claude-haiku-5.5",
+  gemini: "google/gemini-3.5-flash-lite",
+  perplexity: "perplexity/sonar",
+  grok: "x-ai/grok-4.7",
+};
+const OR_JUDGE_MODEL = "anthropic/claude-haiku-5.5";
+function viaOpenRouter(env, id) {
+  if (!env.OPENROUTER_API_KEY || env.OR_ENGINES === "0" || !OR_MODELS[id]) return false;
+  if (id === "gemini" && env.GEMINI_API_KEY) return false;   // direct key wins
+  if (id === "openai" && env.OPENAI_API_KEY) return false;
+  return true;
+}
+
 // Engines customers actually use, queried with live web search. Only these produce a public score.
-// Workers AI / OpenRouter (open models, no web search) do not reflect what customers see, so they are
-// used only when ALLOW_PREVIEW="1" — for testing, never for the public score.
+// Workers AI (open model, no web search) does not reflect what customers see: ALLOW_PREVIEW="1" only.
 function liveEngineIds(env) {
   const ids = [];
-  if (env.GEMINI_API_KEY) ids.push("gemini");
-  if (env.OPENAI_API_KEY) ids.push("openai");
+  for (const id of ["openai", "claude", "gemini", "perplexity", "grok"]) {
+    if (id === "gemini" && env.GEMINI_API_KEY) ids.push(id);
+    else if (id === "openai" && env.OPENAI_API_KEY) ids.push(id);
+    else if (viaOpenRouter(env, id)) ids.push(id);
+  }
   if (!ids.length && env.ALLOW_PREVIEW === "1") {
     if (env.AI) ids.push("workersai");
     else if (env.OPENROUTER_API_KEY) ids.push("openrouter");
@@ -166,9 +186,10 @@ async function callWorkersAI(env, { model, input, jsonOut }) {
   return typeof out === "string" ? out : JSON.stringify(out || "");
 }
 
-async function callOpenRouter(env, { model, input, jsonOut }) {
+async function callOpenRouter(env, { model, input, jsonOut, web = false }) {
   const body = { model, messages: [{ role: "user", content: input }] };
   if (jsonOut) body.response_format = { type: "json_object" };
+  if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: 5 }];
   for (let i = 0; i < 2; i++) {
     const r = await tFetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -193,6 +214,11 @@ function modelOf(env, id, role) {
   }
 }
 async function ask(env, id, { input, web = false, jsonOut = false }) {
+  // One cheap, consistent judge for every engine when OpenRouter is available.
+  if (jsonOut && env.OPENROUTER_API_KEY && env.OR_ENGINES !== "0")
+    return callOpenRouter(env, { model: env.OR_JUDGE_MODEL || OR_JUDGE_MODEL, input, jsonOut: true });
+  if (viaOpenRouter(env, id))
+    return callOpenRouter(env, { model: env["OR_MODEL_" + id.toUpperCase()] || OR_MODELS[id], input, jsonOut, web });
   const model = modelOf(env, id, jsonOut ? "judge" : "engine");
   switch (id) {
     case "openai": return callOpenAI(env, { model, input, web, jsonOut });
@@ -428,7 +454,7 @@ export default {
 
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v5", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
+      return json({ ok: true, version: "v6", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

@@ -7,7 +7,7 @@
   "vars": {
     "ALLOW_ORIGIN": "https://mycapitalcalc.com",
     "N_QUESTIONS": "3",
-    "RUNS": "2",
+    "RUNS": "1",
     "DAILY_LIMIT": "3",
     "GEMINI_ENGINE_MODEL": "gemini-3.5-flash",
     "GEMINI_JUDGE_MODEL": "gemini-3.5-flash",
