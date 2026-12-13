@@ -490,11 +490,34 @@ async function auditSite(domain, area) {
   const noindex = /<meta[^>]+name=["']robots["'][^>]+noindex/i.test(html);
   if (noindex) add("noindex", "fail", "העמוד פתוח לאינדוקס", "בעמוד הבית יש הוראת noindex.", "הסירו את noindex מעמוד הבית. כרגע אתם מבקשים מהמנועים לא לשמור את העמוד.");
 
+  // Ready-to-paste fixes, filled only with facts found on the site. Placeholders are marked, never guessed.
+  const meta = (n) => (html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${n}["'][^>]*content=["']([^"']*)["']`, "i")) || [])[1] || "";
+  const name = (meta("og:site_name") || title.split(/[|\-–—·:]/)[0] || "").trim();
+  const tel = ((html.match(/href=["']tel:([^"']+)["']/i) || [])[1] || (text.match(/(\+972[-\s]?|0)(5\d|[2-4]|[89]|7\d)[-\s]?\d{3}[-\s]?\d{4}/) || [])[0] || "").trim();
+  const sameAs = [...new Set((html.match(/https?:\/\/(?:www\.)?(?:facebook\.com|instagram\.com|linkedin\.com|youtube\.com|tiktok\.com)\/[^"'\s<>]+/gi) || []))].slice(0, 5);
+  const kit = {};
+  if (blocked.length) {
+    kit.robots = "# הוסיפו לקובץ robots.txt (והסירו שורות Disallow: / שחוסמות את הבוטים האלה)\n" +
+      ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended"].map((b) => `User-agent: ${b}\nAllow: /`).join("\n\n");
+  }
+  if (!(bizType && ld.hasAddress && ld.hasPhone)) {
+    const o = { "@context": "https://schema.org", "@type": bizType || "LocalBusiness", name: name || "שם העסק", url: base + "/",
+      telephone: tel || "מלאו טלפון", address: { "@type": "PostalAddress", streetAddress: "מלאו רחוב ומספר", addressLocality: area || "מלאו עיר", addressCountry: "IL" } };
+    if (desc) o.description = desc.slice(0, 300);
+    if (area) o.areaServed = area;
+    if (sameAs.length) o.sameAs = sameAs;
+    kit.schema = '<script type="application/ld+json">\n' + JSON.stringify(o, null, 2) + "\n</script>";
+  }
+  if (!llmsOk) {
+    kit.llms = `# ${name || "שם העסק"}\n\n> ${desc || "משפט אחד: מה העסק עושה, למי ובאיזה אזור."}\n\n` +
+      `${area ? `- אזור שירות: ${area}\n` : ""}${tel ? `- טלפון: ${tel}\n` : ""}- אתר: ${base}/\n\n## עמודים חשובים\n- [דף הבית](${base}/)\n- [שם עמוד](כתובת העמוד) ← הוסיפו כאן את עמודי השירותים, אודות ושאלות ותשובות\n`;
+  }
+
   // Blockers (AI cannot read the site at all) weigh three times more than polish items.
   const pts = { pass: 1, warn: 0.5, fail: 0 }, heavy = new Set(["reach", "robots", "firewall", "text", "noindex"]);
   const w = (c) => (heavy.has(c.id) ? 3 : 1);
   const score = Math.round((checks.reduce((s, c) => s + w(c) * pts[c.status], 0) / checks.reduce((s, c) => s + w(c), 0)) * 100);
-  return { url: base, checks, passed: checks.filter((c) => c.status === "pass").length, total: checks.length, score, reachable: true, words, site_text: text.slice(0, 1800) };
+  return { url: base, checks, passed: checks.filter((c) => c.status === "pass").length, total: checks.length, score, reachable: true, words, kit, site_text: text.slice(0, 1800) };
 }
 
 // Tailored advice built from THIS check's real results (deterministic, clean Hebrew — no model text).
@@ -620,7 +643,7 @@ async function runCheck(env, { business, domain, area }) {
     runs: Math.max(1, Number(env.RUNS || D.RUNS)),
     preview: live.every((r) => r.id === "workersai" || r.id === "openrouter"),
     site_read: !!siteText,
-    audit: audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks } : null,
+    audit: audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks, kit: audit.kit } : null,
     checked_at: new Date().toISOString(),
     note: "Real check — each score comes from live queries to that engine.",
   };
