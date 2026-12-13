@@ -94,7 +94,7 @@ function cors(env) {
   return {
     "Access-Control-Allow-Origin": env.ALLOW_ORIGIN || D.ALLOW_ORIGIN,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-Report-Key",
   };
 }
 const json = (body, env, status = 200) =>
@@ -252,6 +252,7 @@ async function ask(env, id, { input, web = false, jsonOut = false }) {
 
 // An engine's answer plus the pages it cited (sources only available via OpenRouter).
 async function askEngine(env, id, input) {
+  if (env.__free === "1") return { text: await callGemini(env, { model: env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL, input, web: false }), sources: [] };
   if (viaOpenRouter(env, id))
     return callOpenRouter(env, { model: env["OR_MODEL_" + id.toUpperCase()] || OR_MODELS[id], input, web: true, withSources: true });
   return { text: await ask(env, id, { input, web: true }), sources: [] };
@@ -329,7 +330,7 @@ async function runEngine(env, id, { business, domain, questions }) {
     const items = valid.map((a, i) => ({
       text: a.text.replace(/\r/g, "").slice(0, 1800), sources: a.sources || [],
       mentioned: !!verdicts[i].mentioned, position: verdicts[i].position ?? null,
-      sentiment: verdicts[i].sentiment ?? null, quote: verdicts[i].quote ?? null,
+      sentiment: verdicts[i].sentiment ?? null, quote: verdicts[i].quote ?? null, competitors: verdicts[i].competitors || [],
     }));
     return { question: q, mentioned: hits > 0, hits, answers: valid.length, competitors, items };
   }));
@@ -560,25 +561,44 @@ function buildAdvice({ score, questions, competitors, engines, site_read, audit 
   return tips.slice(0, 6);
 }
 
-async function runCheck(env, { business, domain, area }) {
-  const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
-  const ids = liveEngineIds(env);
-  if (!ids.length) throw new Error("no engine available");
-  const baseline = ids[0];
+// Free check: costs us nothing. Site audit + Gemini free tier (from its own knowledge, no web
+// search). Never touches a paid key. The 4 other engines with live search are in the paid report.
+function freeEnv(env) { return { ...env, OPENROUTER_API_KEY: "", OPENAI_API_KEY: "", GEMINI_DIRECT: "1", __free: "1" }; }
+const LOCKED = ["ChatGPT", "Claude", "Perplexity", "Grok"];
 
+async function prepare(env, { business, domain, area }, n, baselineId) {
   const audit = await auditSite(domain, area).catch(() => null);
   const siteText = (audit && audit.site_text) || (await fetchSite(domain));
-  const plan = await planCheck(env, baseline, { business, domain, area, n, siteText });
-  const { category, questions } = plan;
+  const plan = await planCheck(env, baselineId, { business, domain, area, n, siteText });
+  return { audit, siteText, category: plan.category, questions: plan.questions };
+}
 
+async function runCheck(env, { business, domain, area }, { mode = "free" } = {}) {
+  const e = mode === "free" ? freeEnv(env) : env;
+  const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
+  const ids = mode === "free" ? (env.GEMINI_API_KEY ? ["gemini"] : []) : liveEngineIds(env);
+  const prep = await prepare(e, { business, domain, area }, n, ids[0] || "gemini");
   const settled = await Promise.all(ids.map((id) =>
-    runEngine(env, id, { business, domain, questions }).then((r) => ({ id, ...r })).catch((e) => ({ id, error: String((e && e.message) || e) }))
+    runEngine(e, id, { business, domain, questions: prep.questions }).then((r) => ({ id, ...r })).catch((err) => ({ id, error: String((err && err.message) || err) }))
   ));
+  return aggregate(e, { business, domain, area, mode, ...prep, settled });
+}
+
+function aggregate(env, { business, domain, area, mode, audit, siteText, category, questions, settled }) {
   // An engine counts only if it answered at least 2 of every 3 questions; a score from a
   // handful of answers would mislead the customer.
   const minAnswers = Math.ceil((questions.length * Math.max(1, Number(env.RUNS || D.RUNS)) * 2) / 3);
   const live = settled.filter((r) => !r.error && r.total >= minAnswers);
-  if (!live.length) throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
+  const auditOut = audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks, kit: audit.kit } : null;
+  if (!live.length) {
+    if (mode === "free") {   // AI part unavailable (e.g. free quota used up): still give the full site audit
+      return { business, category, area: area || null, mode, score: null, knows: 0, live: 0, mentioned: 0, total: 0,
+        questions: questions.map((q) => ({ question: q, mentioned: false })), competitors: [], engines: [], answers: [], sources: [],
+        advice: buildAdvice({ score: 50, questions: [], competitors: [], engines: [], site_read: !!siteText, audit }).slice(0, 3),
+        audit: auditOut, locked: LOCKED, ai_unavailable: true, site_read: !!siteText, checked_at: new Date().toISOString() };
+    }
+    throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
+  }
 
   const allPer = live.flatMap((r) => r.per);
   const answerCount = allPer.reduce((s, x) => s + (x.answers || 0), 0);
@@ -606,7 +626,7 @@ async function runCheck(env, { business, domain, area }) {
   const byId = Object.fromEntries(live.map((r) => [r.id, r]));
   const engines = GRID_ORDER.filter((id) => byId[id]).map((id) => {
     const m = META[id], r = byId[id];
-    return { id, name: m.name, sub: m.sub, status: "live", score: r.score, mentioned: r.mentions, total: r.total, knows: r.mentions > 0 };
+    return { id, name: m.name, sub: mode === "free" ? "מהזיכרון, בלי חיפוש" : m.sub, status: "live", score: r.score, mentioned: r.mentions, total: r.total, knows: r.mentions > 0 };
   });
 
   const advice = buildAdvice({ score: liveScore, questions: merged, competitors, engines, site_read: !!siteText, audit });
@@ -643,10 +663,126 @@ async function runCheck(env, { business, domain, area }) {
     runs: Math.max(1, Number(env.RUNS || D.RUNS)),
     preview: live.every((r) => r.id === "workersai" || r.id === "openrouter"),
     site_read: !!siteText,
-    audit: audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks, kit: audit.kit } : null,
+    audit: auditOut, mode, locked: mode === "free" ? LOCKED : [],
     checked_at: new Date().toISOString(),
     note: "Real check — each score comes from live queries to that engine.",
   };
+}
+
+// --- paid report ---------------------------------------------------------------------------
+// Runs in steps so each request stays under the free Workers plan's 50 outside calls:
+// start (audit + 10 questions) -> one request per engine -> finish (analysis + ready content kit).
+// Protected by REPORT_KEY until payments are connected.
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (_) { return ""; } };
+
+function gapAnalysis(answers, business) {
+  // Sites the engines cite in answers that recommend others but not you = where to get listed.
+  const gap = {};
+  for (const a of answers) {
+    if (a.mentioned || !(a.competitors || []).length) continue;
+    const seen = new Set();
+    for (const s of a.sources || []) {
+      const h = host(s.url); if (!h || seen.has(h)) continue; seen.add(h);
+      const g = (gap[h] = gap[h] || { domain: h, url: s.url, count: 0, competitors: new Set() });
+      g.count++; (a.competitors || []).slice(0, 3).forEach((c) => g.competitors.add(c));
+    }
+  }
+  return Object.values(gap).sort((a, b) => b.count - a.count).slice(0, 10).map((g) => ({ ...g, competitors: [...g.competitors].slice(0, 4) }));
+}
+function competitorMatrix(answers) {
+  // share of each engine's answers that name each competitor
+  const per = {}, totals = {};
+  for (const a of answers) {
+    totals[a.engine] = (totals[a.engine] || 0) + 1;
+    for (const c of new Set((a.competitors || []).map((x) => x.trim()))) {
+      const k = norm(c); if (!k) continue;
+      (per[k] = per[k] || { name: c, by: {} }).by[a.engine] = (per[k].by[a.engine] || 0) + 1;
+    }
+  }
+  return Object.values(per).map((p) => {
+    const by = {}; let sum = 0;
+    for (const [e, n] of Object.entries(p.by)) { by[e] = Math.round((n / totals[e]) * 100); sum += n; }
+    return { name: p.name, by, share: Math.round((sum / Math.max(answers.length, 1)) * 100) };
+  }).sort((a, b) => b.share - a.share).slice(0, 8);
+}
+
+async function buildKit(env, r) {
+  const missed = (r.questions || []).filter((q) => !q.mentioned).map((q) => q.question).slice(0, 8);
+  const auditIssues = ((r.audit && r.audit.checks) || []).filter((c) => c.status !== "pass").map((c) => c.title + ": " + c.detail).slice(0, 10);
+  const input = `You are a senior Israeli GEO (AI-search visibility) consultant. Write in natural, fluent Hebrew.
+Business: "${r.business}" · category: ${r.category} · area: ${r.area || "לא צוין"} · website: ${(r.audit && r.audit.url) || "none"}
+Website text (the ONLY source of facts about the business): """${(r.site_text || "").slice(0, 2500)}"""
+AI visibility score: ${r.score}% (${r.mentioned}/${r.total} answers mention it). Engines that do not know it: ${(r.engines || []).filter((e) => !e.knows).map((e) => e.name).join(", ") || "none"}.
+Customer questions where AI did NOT mention the business: ${JSON.stringify(missed)}
+Competitors AI recommends instead (share of answers): ${JSON.stringify((r.competitors || []).slice(0, 5))}
+Sites AI cites in answers that recommend competitors but not this business: ${JSON.stringify((r.gaps || []).slice(0, 6).map((g) => g.domain))}
+Website problems found: ${JSON.stringify(auditIssues)}
+
+RULES: Never invent facts (prices, years, staff, awards, addresses, phone). Where a fact is needed and not in the website text, write a placeholder like [מלאו: מחיר התחלתי]. No promises of results. Be specific to THIS business, not generic.
+Return JSON only:
+{"summary":"3 sentences: where they stand and the single biggest opportunity",
+ "plan":[{"title":"","why":"","how":"concrete steps","effort":"קל|בינוני|כבד","impact":"גבוה|בינוני|נמוך"}],   // 6-8 steps, most impact first; include getting listed on the cited sites above
+ "faq":[{"q":"","a":""}],   // 6 Q&As for the website, answering the missed customer questions; answers 40-80 words
+ "homepage":"",             // opening section for the homepage, 120-180 words, says what/for whom/where/why them
+ "gbp":"",                  // Google Business Profile description, max 700 characters
+ "pages":[{"title":"","why":"","outline":["",""]}],   // 3 pages to add to the site
+ "outreach":[{"site":"","action":""}]   // for each cited site above: how to get listed or mentioned there
+}`;
+  const models = [env.OR_KIT_MODEL || "anthropic/claude-sonnet-5.5", OR_JUDGE_MODEL];
+  for (const model of models) {
+    try {
+      const body = { model, messages: [{ role: "user", content: input }], max_tokens: 5000, response_format: { type: "json_object" } };
+      const res = await tFetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST",
+        headers: { Authorization: "Bearer " + env.OPENROUTER_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) }, 90000);
+      if (!res.ok) continue;
+      const d = await res.json();
+      const k = parseJSON(d.choices?.[0]?.message?.content || "");
+      if (k && Array.isArray(k.plan) && k.plan.length) return { ...k, model };
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function reportStep(env, b) {
+  const d = await db(env); if (!d) throw new Error("database not connected");
+  await d.prepare(`CREATE TABLE IF NOT EXISTS report_jobs (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), state TEXT)`).run();
+  const load = async (id) => { const row = await d.prepare("SELECT state FROM report_jobs WHERE id = ?").bind(id).first(); if (!row) throw new Error("job not found"); return JSON.parse(row.state); };
+  const save = (id, st) => d.prepare("INSERT OR REPLACE INTO report_jobs (id, state) VALUES (?, ?)").bind(id, JSON.stringify(st)).run();
+
+  if (b.step === "start") {
+    const input = { business: String(b.business || "").trim(), domain: String(b.domain || "").trim(), area: String(b.area || "").trim() };
+    if (!input.business) throw new Error("business is required");
+    const n = Math.min(Number(b.questions || env.REPORT_QUESTIONS || 10), 15);
+    const ids = liveEngineIds(env);
+    const prep = await prepare(env, input, n, ids[0] || "gemini");
+    const id = newId();
+    await save(id, { input, ...prep, engines: ids, settled: [] });
+    return { id, engines: ids, questions: prep.questions, category: prep.category };
+  }
+  const st = await load(String(b.id || ""));
+  if (b.step === "engine") {
+    const eid = String(b.engine || "");
+    if (!st.engines.includes(eid)) throw new Error("unknown engine");
+    const r = await runEngine(env, eid, { business: st.input.business, domain: st.input.domain, questions: st.questions })
+      .then((x) => ({ id: eid, ...x })).catch((e) => ({ id: eid, error: String((e && e.message) || e) }));
+    st.settled = st.settled.filter((x) => x.id !== eid).concat([r]);
+    await save(b.id, st);
+    return { engine: eid, ok: !r.error, mentions: r.mentions, total: r.total, error: r.error || null };
+  }
+  if (b.step === "finish") {
+    const order = Object.fromEntries(GRID_ORDER.map((x, i) => [x, i]));
+    st.settled.sort((a, c) => order[a.id] - order[c.id]);
+    const r = aggregate(env, { ...st.input, mode: "report", ...st, settled: st.settled });
+    r.gaps = gapAnalysis(r.answers, r.business);
+    r.matrix = competitorMatrix(r.answers);
+    r.site_text = (st.audit && st.audit.site_text) || st.siteText || "";
+    r.kit = await buildKit(env, r);
+    delete r.site_text;
+    r.type = "report";
+    r.id = await saveResult(env, st.input, r);   // readable at /report.html?id=...
+    return { id: r.id, score: r.score, kit: !!r.kit };
+  }
+  throw new Error("unknown step");
 }
 
 // --- leads: save contact + email the full report (best effort; needs BREVO_API_KEY) ----
@@ -737,7 +873,7 @@ async function saveResult(env, input, result) {
   try {
     const d = await db(env); if (!d) return null;
     const id = newId();
-    await d.prepare("INSERT INTO results (id, rkey, data) VALUES (?,?,?)").bind(id, resultKey(input), JSON.stringify(result)).run();
+    await d.prepare("INSERT INTO results (id, rkey, data) VALUES (?,?,?)").bind(id, (result.type === "report" ? "R|" : "") + resultKey(input), JSON.stringify(result)).run();   // reports never served as a free cached result
     return id;
   } catch (e) { console.log("DB result save failed", String(e)); return null; }
 }
@@ -808,6 +944,12 @@ export default {
       }
       return json({ keyPrefix: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim().slice(0, 3) + "…" : null, free_judge: freeJudge, engines: out }, env, 200);
     }
+    if (url.pathname === "/api/report" && request.method === "POST") {
+      if (!env.REPORT_KEY || request.headers.get("X-Report-Key") !== env.REPORT_KEY) return json({ error: "unauthorized" }, env, 401);
+      let b; try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
+      try { return json(await reportStep(env, b), env); }
+      catch (e) { return json({ error: String((e && e.message) || e).slice(0, 300) }, env, 500); }
+    }
     if (url.pathname === "/api/audit" && request.method === "POST") {   // free: no AI calls
       if (await overLimit(request, { ...env, DAILY_LIMIT: env.AUDIT_DAILY_LIMIT || 30 }, "audit")) return json({ error: "יותר מדי בדיקות היום. נסו שוב מחר." }, env, 429);
       let b; try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
@@ -825,11 +967,10 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v11", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v12", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
-      if (!liveEngineIds(env).length) return json({ error: "הבדיקה לא זמינה כרגע. נסו שוב מאוחר יותר." }, env, 503);
       let b;
       try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
       const business = (b.business || "").toString().trim();
@@ -842,7 +983,7 @@ export default {
       if (await overGlobalCap(env)) return json({ error: "הבדיקות החינמיות להיום נגמרו. השאירו מייל ונשלח לכם את הבדיקה מחר." }, env, 429);
       if (await overLimit(request, env)) return json({ error: "הגעתם למספר הבדיקות החינמיות להיום. רוצים בדיקה מלאה? השאירו מייל למטה." }, env, 429);
       try {
-        const result = await runCheck(env, input);
+        const result = await runCheck(env, input, { mode: "free" });
         await logCheck(env, request, input, result, null);
         result.id = await saveResult(env, input, result);
         const job = notify(env, `🔎 בדיקה חדשה: ${input.business}${input.area ? " · " + input.area : ""}\nציון ${result.score}% · ${result.knows}/${result.live} מנועים מכירים`);

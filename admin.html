@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Cited — הפקת דוח</title>
+  <style>
+    body{margin:0;background:#f6f7fb;color:#0f172a;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.7}
+    .wrap{max-width:560px;margin:0 auto;padding:24px 18px}
+    input,button{width:100%;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid #e4e7ef;margin-top:8px;box-sizing:border-box}
+    button{background:#3b5bfd;color:#fff;border:none;font-weight:700;cursor:pointer}
+    button:disabled{opacity:.5}
+    #log{background:#fff;border:1px solid #e4e7ef;border-radius:10px;padding:12px;margin-top:14px;white-space:pre-wrap;font-size:14px;min-height:60px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h2>הפקת דוח מלא ללקוח</h2>
+  <div style="color:#5b6478;font-size:14px">עמוד פנימי. כל דוח עולה כסף ב-OpenRouter, אז מפיקים רק ללקוח שילם.</div>
+  <input id="key" type="password" placeholder="מפתח הדוחות (REPORT_KEY)" autocomplete="off">
+  <input id="biz" placeholder="שם העסק">
+  <input id="domain" placeholder="כתובת האתר" dir="ltr">
+  <input id="area" placeholder="אזור (לא חובה)">
+  <button id="go">הפק דוח</button>
+  <div id="log"></div>
+</div>
+<script>
+const API="https://cited-engine.555666r0.workers.dev/api/report";
+const $=(i)=>document.getElementById(i), log=(t)=>{$('log').textContent+=t+"\n";};
+try{$('key').value=localStorage.getItem('citedKey')||'';}catch(_){}
+async function step(body){
+  const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","X-Report-Key":$('key').value.trim()},body:JSON.stringify(body)});
+  const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||("HTTP "+r.status)); return d;
+}
+$('go').onclick=async()=>{
+  if(!$('key').value.trim()||!$('biz').value.trim()){log("חסר מפתח או שם עסק.");return;}
+  try{localStorage.setItem('citedKey',$('key').value.trim());}catch(_){}
+  $('go').disabled=true; $('log').textContent="";
+  try{
+    log("1/3 · קוראים את האתר ומנסחים שאלות…");
+    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value});
+    log(`   ${s.questions.length} שאלות · תחום: ${s.category}`);
+    log("2/3 · שואלים את המנועים:");
+    for(const e of s.engines){
+      try{const x=await step({step:"engine",id:s.id,engine:e}); log(`   ${e}: ${x.ok?`הוזכר ב-${x.mentions} מתוך ${x.total}`:"נכשל ("+x.error+")"}`);}
+      catch(err){log(`   ${e}: נכשל (${err.message})`);}
+    }
+    log("3/3 · מנתחים וכותבים תוכן מוכן…");
+    const f=await step({step:"finish",id:s.id});
+    const link="https://mycapitalcalc.com/report.html?id="+f.id;
+    log(`מוכן! ציון ${f.score}%${f.kit?"":" (בלי תוכן מוכן — כתיבת התוכן נכשלה)"}\n${link}`);
+    window.open(link,"_blank");
+  }catch(e){log("שגיאה: "+e.message);}
+  $('go').disabled=false;
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>דוח נראוּת AI — Cited</title>
+  <meta name="robots" content="noindex">
+  <style>
+    :root{--bg:#f6f7fb;--ink:#0f172a;--muted:#5b6478;--line:#e4e7ef;--accent:#3b5bfd;--good:#12a150;--bad:#e5484d;--warn:#b7791f;--panel2:#f1f3f9}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Rubik,Arial,sans-serif;line-height:1.7}
+    .wrap{max-width:900px;margin:0 auto;padding:22px 18px 60px}
+    a{color:var(--accent)}
+    h1{font-size:28px;margin:6px 0 2px}
+    h2{font-size:20px;margin:0 0 10px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px;break-inside:avoid}
+    .muted{color:var(--muted)}
+    .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+    .big{font-size:54px;font-weight:800;line-height:1}
+    .bar{height:9px;background:var(--panel2);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+    table{width:100%;border-collapse:collapse;font-size:13.5px}
+    th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+    th{color:var(--muted);font-weight:600;font-size:12.5px}
+    .tag{display:inline-block;border-radius:20px;padding:1px 9px;font-size:12px;font-weight:700}
+    .copy{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
+    .txt{white-space:pre-wrap;background:var(--panel2);border-radius:10px;padding:12px;font-size:14px}
+    .demo{background:#fff7e6;border:1px solid #f3d19c;border-radius:12px;padding:10px 14px;font-weight:700}
+    .toolbar{display:flex;gap:8px;justify-content:space-between;align-items:center}
+    .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none}
+    details summary{cursor:pointer}
+    @media print{.noprint{display:none!important}body{background:#fff}.card{border-color:#ddd}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="toolbar noprint"><a href="/">← Cited</a><button class="btn" onclick="window.print()">שמירה כ-PDF</button></div>
+  <div id="app"><div class="card">טוען את הדוח…</div></div>
+</div>
+<script>
+const API="https://cited-engine.555666r0.workers.dev/api/result";
+const esc=(s)=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=(n)=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,n))}%"></i></div>`;
+const copyBtn=(id)=>`<button class="copy noprint" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('${id}').innerText).then(()=>{this.textContent='הועתק ✓'})">העתק</button>`;
+const lvl={'גבוה':'var(--good)','בינוני':'var(--warn)','נמוך':'var(--muted)','קל':'var(--good)','כבד':'var(--bad)'};
+
+// Illustrative sample: a fictional business, clearly labeled. Never presented as a real result.
+const DEMO={demo:true,business:"מרפאת שיניים לדוגמה",category:"מרפאת שיניים",area:"חיפה",checked_at:"2026-12-14T09:00:00Z",score:24,mentioned:12,total:50,knows:2,live:5,
+ engines:[{name:"ChatGPT",score:10},{name:"Claude",score:0},{name:"Gemini",score:30},{name:"Perplexity",score:60},{name:"Grok",score:20}],
+ matrix:[{name:"מרפאה א׳",share:62,by:{ChatGPT:70,Claude:60,Gemini:50,Perplexity:70,Grok:60}},{name:"מרפאה ב׳",share:40,by:{ChatGPT:40,Claude:50,Gemini:30,Perplexity:40,Grok:40}},{name:"רשת ג׳",share:22,by:{ChatGPT:30,Claude:20,Gemini:20,Perplexity:10,Grok:30}}],
+ sources:[{domain:"אתר-דירוגים.co.il",share:46},{domain:"מדריך-עסקים.co.il",share:30},{domain:"פורום-בריאות.co.il",share:18}],
+ gaps:[{domain:"אתר-דירוגים.co.il",count:14,competitors:["מרפאה א׳","מרפאה ב׳"]},{domain:"מדריך-עסקים.co.il",count:9,competitors:["מרפאה א׳"]}],
+ audit:{score:59,passed:10,total:16,checks:[{status:"fail",title:"בוטים של AI מורשים לקרוא את האתר",detail:"קובץ robots.txt חוסם את ChatGPT ו-Claude."},{status:"warn",title:"שאלות ותשובות באתר",detail:"לא מצאנו באתר שאלות ותשובות."},{status:"warn",title:"סימון מובנה לעסק (Schema)",detail:"אין סימון מובנה."}]},
+ kit:{summary:"Perplexity כבר מזכיר את המרפאה, אבל ChatGPT ו-Claude כמעט לא, בין היתר כי האתר חוסם את הבוטים שלהם. מרפאה א׳ מופיעה ב-62% מהתשובות, בעיקר בזכות נוכחות באתר הדירוגים שהמנועים מצטטים. ההזדמנות הגדולה: לפתוח את האתר לבוטים ולהיכנס לשני אתרי המקורות המובילים.",
+  plan:[{title:"לפתוח את האתר לבוטים של ChatGPT ו-Claude",why:"כרגע הם לא יכולים לקרוא את האתר בכלל.",how:"להוסיף לקובץ robots.txt את השורות המוכנות מהבדיקה הטכנית ולמחוק את Disallow: /.",effort:"קל",impact:"גבוה"},{title:"להירשם לאתר הדירוגים שהמנועים מצטטים",why:"מופיע ב-46% מהתשובות, ושני המתחרים המובילים רשומים בו.",how:"לפתוח פרופיל עסק, להעלות פרטים מלאים ולבקש מ-10 מטופלים ביקורת.",effort:"בינוני",impact:"גבוה"},{title:"להוסיף דף שאלות ותשובות",why:"ב-7 מתוך 10 שאלות המרפאה לא הוזכרה.",how:"להעתיק את 6 השאלות והתשובות שלמטה ולהשלים את המחירים.",effort:"קל",impact:"בינוני"}],
+  faq:[{q:"כמה עולה שתל שיניים בחיפה?",a:"המחיר תלוי בסוג השתל ובמצב העצם. במרפאה מתחילים בבדיקה ותוכנית טיפול כתובה עם מחיר מלא מראש. מחיר התחלתי: [מלאו: מחיר התחלתי]."},{q:"האם יש טיפולי חירום בערב?",a:"[מלאו: שעות חירום]. במקרה של כאב חזק או נפיחות, התקשרו ונמצא תור באותו יום ככל האפשר."}],
+  homepage:"מרפאת שיניים בחיפה לכל המשפחה: טיפולים משמרים, שתלים ויישור שיניים, בגישה רגועה ומסבירה. [מלאו: שנות ניסיון] של ניסיון, תוכנית טיפול כתובה עם מחיר מראש, ותורים גם לטיפולים דחופים.",
+  gbp:"מרפאת שיניים בחיפה: טיפולים משמרים, שתלים, יישור שיניים וטיפולי חירום. תוכנית טיפול ומחיר מראש. [מלאו: שעות פעילות וכתובת].",
+  pages:[{title:"שתלי שיניים בחיפה: מחיר, תהליך ושאלות",why:"שאלת המחיר היא הנפוצה ביותר, והמתחרים עונים עליה.",outline:["מה כולל המחיר","שלבי הטיפול","כמה זמן זה לוקח","שאלות נפוצות"]}],
+  outreach:[{site:"אתר-דירוגים.co.il",action:"לפתוח פרופיל עסק מלא ולבקש ביקורות ממטופלים קבועים."}]},
+ answers:[{engine:"ChatGPT",question:"רופא שיניים מומלץ בחיפה",mentioned:false,text:"(דוגמה) כמה מרפאות מומלצות בחיפה הן מרפאה א׳ ומרפאה ב׳..."},{engine:"Perplexity",question:"רופא שיניים מומלץ בחיפה",mentioned:true,position:2,sentiment:"positive",quote:"(דוגמה) מרפאת שיניים לדוגמה ידועה ביחס אישי.",text:"(דוגמה) 1. מרפאה א׳ 2. מרפאת שיניים לדוגמה, ידועה ביחס אישי."}]};
+
+function render(r){
+  const E=(r.engines||[]);
+  const k=r.kit||{};
+  let when='';try{when=new Date(r.checked_at).toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric'})}catch(_){}
+  const engines=E.map(e=>`<div style="flex:1 1 130px"><div class="row" style="justify-content:space-between"><b>${esc(e.name)}</b><span>${e.score}%</span></div>${pct(e.score)}</div>`).join('');
+  const names=E.map(e=>e.name);
+  const matrix=(r.matrix||[]).length?`<table><tr><th>מי מוזכר</th>${names.map(n=>`<th>${esc(n)}</th>`).join('')}<th>סה״כ</th></tr>
+    <tr style="background:#eef2ff"><td><b>${esc(r.business)}</b></td>${E.map(e=>`<td><b>${e.score}%</b></td>`).join('')}<td><b>${r.score}%</b></td></tr>
+    ${r.matrix.map(m=>`<tr><td>${esc(m.name)}</td>${names.map(n=>`<td>${m.by[n]!=null?m.by[n]+'%':'—'}</td>`).join('')}<td>${m.share}%</td></tr>`).join('')}</table>`:'<div class="muted">לא זוהו מתחרים.</div>';
+  const gaps=(r.gaps||[]).length?`<table><tr><th>אתר</th><th>מצוטט בתשובות בלי אתכם</th><th>מתחרים שמופיעים שם</th></tr>${r.gaps.map(g=>`<tr><td dir="ltr" style="text-align:right">${esc(g.domain)}</td><td>${g.count}</td><td>${esc((g.competitors||[]).join(', '))}</td></tr>`).join('')}</table>`:'<div class="muted">לא נמצאו אתרים כאלה.</div>';
+  const plan=(k.plan||[]).map((p,i)=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><b>${i+1}. ${esc(p.title)}</b><span><span class="tag" style="background:var(--panel2);color:${lvl[p.impact]||'var(--muted)'}">השפעה: ${esc(p.impact)}</span> <span class="tag" style="background:var(--panel2);color:${lvl[p.effort]||'var(--muted)'}">מאמץ: ${esc(p.effort)}</span></span></div><div class="muted" style="font-size:13.5px">${esc(p.why)}</div><div style="font-size:14px;margin-top:3px">👈 ${esc(p.how)}</div></div>`).join('');
+  const faqText=(k.faq||[]).map(f=>`${f.q}\n${f.a}`).join('\n\n');
+  const pages=(k.pages||[]).map(p=>`<div style="margin-bottom:10px"><b>${esc(p.title)}</b><div class="muted" style="font-size:13.5px">${esc(p.why)}</div><ul style="margin:4px 0;padding-right:18px">${(p.outline||[]).map(o=>`<li>${esc(o)}</li>`).join('')}</ul></div>`).join('');
+  const outreach=(k.outreach||[]).map(o=>`<li><b dir="ltr">${esc(o.site)}</b>: ${esc(o.action)}</li>`).join('');
+  const ic={pass:'✓',warn:'!',fail:'✗'},icc={pass:'var(--good)',warn:'var(--warn)',fail:'var(--bad)'};
+  const audit=r.audit?`<div class="row"><div class="big" style="font-size:40px;color:${r.audit.score>=75?'var(--good)':r.audit.score>=50?'var(--warn)':'var(--bad)'}">${r.audit.score==null?'—':r.audit.score}</div><div class="muted">${r.audit.passed} מתוך ${r.audit.total} בדיקות תקינות</div></div>${(r.audit.checks||[]).filter(c=>c.status!=='pass').map(c=>`<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:14px"><b style="color:${icc[c.status]}">${ic[c.status]}</b> <b>${esc(c.title)}</b><div class="muted" style="font-size:13px">${esc(c.detail)}</div></div>`).join('')}`:'<div class="muted">לא נבדק אתר.</div>';
+  const groups={};(r.answers||[]).forEach(a=>{(groups[a.engine]=groups[a.engine]||[]).push(a)});
+  const answers=Object.entries(groups).map(([eng,list])=>`<details style="border-bottom:1px solid var(--line);padding:8px 0"><summary><b>${esc(eng)}</b> <span class="muted">· הוזכרתם ב-${list.filter(a=>a.mentioned).length} מתוך ${list.length}</span></summary>${list.map(a=>`<details style="margin:6px 14px 0 0"><summary style="font-size:13.5px">${esc(a.question)} <span style="color:${a.mentioned?'var(--good)':'var(--bad)'};font-weight:700;font-size:12px">${a.mentioned?'הוזכרתם'+(a.position?' · מקום '+a.position:''):'לא הוזכרתם'}</span></summary>${a.quote?`<div style="border-right:3px solid var(--good);padding:4px 8px;margin:6px 0;font-size:13.5px">״${esc(a.quote)}״</div>`:''}<div class="txt" style="font-size:13px;max-height:260px;overflow:auto">${esc(a.text)}</div></details>`).join('')}</details>`).join('');
+
+  document.getElementById('app').innerHTML=`
+  ${r.demo?'<div class="demo" style="margin-top:14px">דוח לדוגמה. העסק, המתחרים והאתרים בדיוניים, כדי להראות מה מקבלים. בדוח אמיתי כל הנתונים נאספים חי מהמנועים.</div>':''}
+  <div class="card">
+    <div class="muted">דוח נראוּת AI · ${esc(when)}</div>
+    <h1>${esc(r.business)}</h1>
+    <div class="muted">${esc(r.category||'')}${r.area?' · '+esc(r.area):''}</div>
+    <div class="row" style="margin-top:14px"><div class="big" style="color:var(--accent)">${r.score}%</div><div>מהתשובות של מנועי ה-AI מזכירות אתכם<br><span class="muted">${r.mentioned} מתוך ${r.total} תשובות · ${r.knows} מתוך ${r.live} מנועים מכירים אתכם</span></div></div>
+    <div class="row" style="margin-top:14px;align-items:flex-end">${engines}</div>
+    ${k.summary?`<div class="txt" style="margin-top:14px">${esc(k.summary)}</div>`:''}
+  </div>
+  ${plan?`<div class="card"><h2>תוכנית עבודה, לפי סדר השפעה</h2>${plan}</div>`:''}
+  <div class="card"><h2>את מי ה-AI ממליץ במקומכם</h2><div class="muted" style="margin-bottom:8px">אחוז התשובות בכל מנוע שבהן כל עסק הוזכר.</div><div style="overflow:auto">${matrix}</div></div>
+  <div class="card"><h2>מפת המקורות</h2><div class="muted" style="margin-bottom:8px">האתרים שהמנועים מצטטים בתשובות שממליצות על מתחרים ולא עליכם. כאן כדאי להופיע.</div><div style="overflow:auto">${gaps}</div>${outreach?`<h3 style="font-size:16px;margin:14px 0 6px">איך להיכנס אליהם</h3><ul style="padding-right:18px">${outreach}</ul>`:''}</div>
+  ${k.faq?`<div class="card"><div class="row" style="justify-content:space-between"><h2>שאלות ותשובות מוכנות לאתר</h2>${copyBtn('faq')}</div><div class="muted" style="margin-bottom:8px">עונות בדיוק על השאלות שבהן לא הוזכרתם. השלימו כל [מלאו…] בפרטים האמיתיים.</div><div id="faq" class="txt">${esc(faqText)}</div></div>`:''}
+  ${k.homepage?`<div class="card"><div class="row" style="justify-content:space-between"><h2>טקסט לעמוד הבית</h2>${copyBtn('home')}</div><div id="home" class="txt">${esc(k.homepage)}</div></div>`:''}
+  ${k.gbp?`<div class="card"><div class="row" style="justify-content:space-between"><h2>תיאור לפרופיל העסק בגוגל</h2>${copyBtn('gbp')}</div><div id="gbp" class="txt">${esc(k.gbp)}</div></div>`:''}
+  ${pages?`<div class="card"><h2>עמודים להוסיף לאתר</h2>${pages}</div>`:''}
+  <div class="card"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
+  <div class="card"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
+  <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. <a href="/method.html">איך אנחנו מודדים</a></div>`;
+}
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  if(q.get('demo')){render(DEMO);return;}
+  const id=(q.get('id')||'').replace(/[^a-z0-9]/g,'');
+  try{const r=await fetch(API+'?id='+id);const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'');render(d);}
+  catch(e){document.getElementById('app').innerHTML=`<div class="card">${esc(e.message||'הדוח לא נמצא.')}</div>`;}
+})();
+</script>
+</body>
+</html>
