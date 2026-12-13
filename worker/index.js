@@ -93,7 +93,7 @@ async function overLimit(request, env) {
 function cors(env) {
   return {
     "Access-Control-Allow-Origin": env.ALLOW_ORIGIN || D.ALLOW_ORIGIN,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
   };
 }
@@ -208,7 +208,7 @@ async function callOpenRouter(env, { model, input, jsonOut, web = false, withSou
       method: "POST",
       headers: { Authorization: "Bearer " + env.OPENROUTER_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    });
+    }, jsonOut ? 20000 : 35000);
     if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
     if (!r.ok) throw new Error("OpenRouter " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
     const data = await r.json();
@@ -517,11 +517,46 @@ async function db(env) {
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS checks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')),
         day TEXT, ip_hash TEXT, business TEXT, domain TEXT, area TEXT, category TEXT, score INTEGER, engines TEXT, ok INTEGER, error TEXT)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS checks_day ON checks(day)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), rkey TEXT, data TEXT)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS results_key ON results(rkey, ts)`),
     ]);
     dbReady = true;
   }
   return env.DB;
 }
+// Saved results: a shareable link per check, and a 24h cache so the same business is not
+// re-checked (and re-paid) again and again. Same inputs within 24h = the same result.
+const resultKey = (i) => [i.business, i.domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, ""), i.area].map(norm).join("|");
+function newId() {
+  const a = "abcdefghijkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(10));
+  return [...b].map((x) => a[x % a.length]).join("");
+}
+async function cachedResult(env, input) {
+  try {
+    const d = await db(env); if (!d) return null;
+    const row = await d.prepare("SELECT id, data FROM results WHERE rkey = ? AND ts > datetime('now','-24 hours') ORDER BY ts DESC LIMIT 1").bind(resultKey(input)).first();
+    return row ? { ...JSON.parse(row.data), id: row.id, cached: true } : null;
+  } catch (_) { return null; }
+}
+async function saveResult(env, input, result) {
+  try {
+    const d = await db(env); if (!d) return null;
+    const id = newId();
+    await d.prepare("INSERT INTO results (id, rkey, data) VALUES (?,?,?)").bind(id, resultKey(input), JSON.stringify(result)).run();
+    return id;
+  } catch (e) { console.log("DB result save failed", String(e)); return null; }
+}
+// Telegram alerts to the founder (free). Active only once TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are set.
+async function notify(env, text) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  try {
+    await tFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: text.slice(0, 3500), disable_web_page_preview: true }),
+    }, 8000);
+  } catch (_) {}
+}
+
 // Cloudflare Turnstile (free bot protection). Active only once TURNSTILE_SECRET is set.
 async function turnstileOk(env, request, token) {
   if (!token || typeof token !== "string") return false;
@@ -559,7 +594,7 @@ async function logCheck(env, request, input, result, error) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
 
@@ -572,15 +607,20 @@ export default {
       }));
       return json({ keyPrefix: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim().slice(0, 3) + "…" : null, engines: out }, env, 200);
     }
+    if (url.pathname === "/api/result" && request.method === "GET") {
+      const id = (url.searchParams.get("id") || "").replace(/[^a-z0-9]/g, "").slice(0, 16);
+      const d = id && (await db(env).catch(() => null));
+      const row = d ? await d.prepare("SELECT data, ts FROM results WHERE id = ? AND ts > datetime('now','-90 days')").bind(id).first().catch(() => null) : null;
+      if (!row) return json({ error: "הקישור לא נמצא או שפג תוקפו." }, env, 404);
+      return json({ ...JSON.parse(row.data), id, shared: true }, env);
+    }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v8", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET }, env);
+      return json({ ok: true, version: "v9", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
       if (!liveEngineIds(env).length) return json({ error: "הבדיקה לא זמינה כרגע. נסו שוב מאוחר יותר." }, env, 503);
-      if (await overGlobalCap(env)) return json({ error: "הבדיקות החינמיות להיום נגמרו. השאירו מייל ונשלח לכם את הבדיקה מחר." }, env, 429);
-      if (await overLimit(request, env)) return json({ error: "הגעתם למספר הבדיקות החינמיות להיום. רוצים בדיקה מלאה? השאירו מייל למטה." }, env, 429);
       let b;
       try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
       const business = (b.business || "").toString().trim();
@@ -588,9 +628,16 @@ export default {
       const input = { business, domain: (b.domain || "").toString().trim(), area: (b.area || "").toString().trim() };
       if (env.TURNSTILE_SECRET && !(await turnstileOk(env, request, b.ts)))
         return json({ error: "אימות האבטחה נכשל. רעננו את הדף ונסו שוב." }, env, 403);
+      const hit = await cachedResult(env, input);   // free: no new AI calls
+      if (hit) return json(hit, env);
+      if (await overGlobalCap(env)) return json({ error: "הבדיקות החינמיות להיום נגמרו. השאירו מייל ונשלח לכם את הבדיקה מחר." }, env, 429);
+      if (await overLimit(request, env)) return json({ error: "הגעתם למספר הבדיקות החינמיות להיום. רוצים בדיקה מלאה? השאירו מייל למטה." }, env, 429);
       try {
         const result = await runCheck(env, input);
         await logCheck(env, request, input, result, null);
+        result.id = await saveResult(env, input, result);
+        const job = notify(env, `🔎 בדיקה חדשה: ${input.business}${input.area ? " · " + input.area : ""}\nציון ${result.score}% · ${result.knows}/${result.live} מנועים מכירים`);
+        if (ctx && ctx.waitUntil) ctx.waitUntil(job);
         return json(result, env);
       } catch (e) {
         await logCheck(env, request, input, null, (e && e.message) || e);
@@ -621,6 +668,8 @@ export default {
         result.stored = !!d;
       } catch (e) { result.stored = false; console.log("DB lead failed", String(e)); }
       console.log("LEAD", JSON.stringify({ email, business: b.business, plan, consent: !!b.consent, ...result }));
+      const job = notify(env, `📩 ליד חדש (${data ? "אחרי בדיקה" : "רשימת המתנה · " + (plan || "")})\n${email}\n${(b.business || (data && data.business) || "").toString().slice(0, 80)}${data ? " · ציון " + (data.score || 0) + "%" : ""}`);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job);
       return json({ ok: true, ...result }, env);
     }
 
