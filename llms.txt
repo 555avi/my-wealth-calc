@@ -14,6 +14,10 @@
   cites for competitors but not for you; ready content (FAQ, homepage text, Google Business
   Profile description, pages to add); a prioritized action plan.
 - Monthly monitoring (paid): the full report every month on the same questions, with what changed.
+- AI website assistant (paid, monthly): a chat on the business website that answers visitors 24/7
+  only from facts the business provided, and routes bookings to the business.
+- Free Google review request tool: ready WhatsApp/SMS/email message and a printable QR card:
+  https://mycapitalcalc.com/reviews.html
 
 ## Who it is for
 - Business owners in Israel who want to be recommended by AI assistants.

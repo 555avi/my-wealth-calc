@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>מחולל בקשות לביקורות בגוגל — חינם | Cited</title>
+  <meta name="description" content="כלי חינמי: הודעת וואטסאפ, SMS ומייל מוכנות לבקשת ביקורת בגוגל, וכרטיס QR להדפסה לדלפק. יותר ביקורות = יותר המלצות של מנועי AI.">
+  <link rel="canonical" href="https://mycapitalcalc.com/reviews.html">
+  <style>
+    :root{--bg:#f6f7fb;--ink:#0f172a;--muted:#5b6478;--line:#e4e7ef;--accent:#3b5bfd;--panel2:#f1f3f9}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Rubik,Arial,sans-serif;line-height:1.7}
+    .wrap{max-width:820px;margin:0 auto;padding:22px 18px 60px}
+    a{color:var(--accent)}
+    h1{font-size:30px;line-height:1.25;margin:12px 0 6px}
+    h2{font-size:20px;margin:0 0 8px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+    .muted{color:var(--muted)}
+    input{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+    .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block}
+    .ghost{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;font-family:inherit;color:inherit;text-decoration:none;display:inline-block}
+    .txt{white-space:pre-wrap;background:var(--panel2);border-radius:10px;padding:12px;font-size:14px}
+    #printCard{border:2px solid var(--ink);border-radius:16px;padding:22px;text-align:center;max-width:340px;margin:10px auto;background:#fff}
+    @media print{body *{visibility:hidden}#printCard,#printCard *{visibility:visible}#printCard{position:absolute;top:20px;left:0;right:0;margin:auto}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <a href="/">← Cited</a>
+  <h1>יותר ביקורות בגוגל, בלחיצה אחת</h1>
+  <p class="muted" style="font-size:16.5px">מנועי AI ממליצים יותר על עסקים עם הרבה ביקורות. הכלי מכין לכם הודעה מוכנה לוואטסאפ, SMS ומייל, וכרטיס QR להדפסה לדלפק. חינם, בלי הרשמה.</p>
+
+  <div class="card">
+    <h2>1. הקישור לביקורות שלכם</h2>
+    <div class="muted" style="font-size:14px">בפרופיל העסק בגוגל (במחשב): <b>Read reviews</b> ← <b>Get more reviews</b> ← העתקת הקישור. אם אתם לא מוצאים, חפשו את שם העסק בגוגל ולחצו "בקשת ביקורות".</div>
+    <input id="link" dir="ltr" placeholder="https://g.page/r/..." autocomplete="off">
+    <input id="name" placeholder="שם העסק" autocomplete="off">
+    <input id="who" placeholder="השם שלכם (לחתימה בהודעה, לא חובה)" autocomplete="off">
+    <button class="btn" id="go" style="margin-top:10px">הכינו לי את ההודעות</button>
+    <div id="err" style="color:#e5484d;margin-top:6px"></div>
+  </div>
+
+  <div id="out" style="display:none">
+    <div class="card">
+      <h2>2. הודעה ללקוח</h2>
+      <div class="muted" style="font-size:14px;margin-bottom:8px">שלחו אחרי כל שירות, כשהחוויה עוד טרייה. <b>שלחו לכל הלקוחות, לא רק למרוצים</b>: גוגל אוסר לסנן מי מתבקש לכתוב ביקורת.</div>
+      <div id="msg" class="txt"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <a id="wa" class="btn" style="background:#25d366" target="_blank" rel="noopener">שליחה בוואטסאפ</a>
+        <a id="sms" class="ghost">SMS</a>
+        <a id="mail" class="ghost">מייל</a>
+        <button class="ghost" id="copy">העתקה</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>3. כרטיס QR לדלפק</h2>
+      <div id="printCard">
+        <div style="font-weight:800;font-size:20px" id="cardName"></div>
+        <div style="margin:6px 0 12px">נהניתם? נשמח לביקורת קצרה בגוגל 🙏</div>
+        <div id="qr" style="display:inline-block"></div>
+        <div style="font-size:13px;margin-top:10px">סרקו עם המצלמה של הטלפון</div>
+      </div>
+      <div style="text-align:center"><button class="btn" onclick="window.print()">הדפסת הכרטיס</button></div>
+    </div>
+    <div class="card" style="background:linear-gradient(135deg,#eef2ff,#f5f3ff);border-color:#c7d2fe">
+      <h2>הצעד הבא: האם ה-AI בכלל מכיר אתכם?</h2>
+      <div class="muted">ביקורות הן חלק אחד. בדקו בחינם אם האתר שלכם מוכן למנועי AI ואם Gemini מכיר אתכם.</div>
+      <a class="btn" href="/#checker" style="margin-top:10px">לבדיקה החינמית</a>
+    </div>
+  </div>
+</div>
+<script src="/static/qrcode.js"></script>
+<script>
+const $=(i)=>document.getElementById(i);
+$('go').onclick=()=>{
+  const link=$('link').value.trim(), name=$('name').value.trim(), who=$('who').value.trim();
+  $('err').textContent='';
+  if(!/^https:\/\/(g\.page|search\.google\.com|maps\.app\.goo\.gl|goo\.gl|www\.google\.com|google\.com|g\.co)\//i.test(link)){$('err').textContent='הדביקו את קישור הביקורות מגוגל (מתחיל ב-https://g.page או https://search.google.com).';return;}
+  if(!name){$('err').textContent='כתבו את שם העסק.';return;}
+  const msg=`היי, תודה שבחרתם ב${name}! נשמח מאוד לשמוע איך היה. כתיבת ביקורת קצרה בגוגל לוקחת דקה ועוזרת לנו מאוד:\n${link}${who?`\n\nתודה,\n${who}`:''}`;
+  $('msg').textContent=msg;
+  $('wa').href='https://wa.me/?text='+encodeURIComponent(msg);
+  $('sms').href='sms:?&body='+encodeURIComponent(msg);
+  $('mail').href='mailto:?subject='+encodeURIComponent('נשמח לביקורת קצרה')+'&body='+encodeURIComponent(msg);
+  $('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(msg).then(()=>{$('copy').textContent='הועתק ✓'});
+  $('cardName').textContent=name;
+  const qr=qrcode(0,'M'); qr.addData(link); qr.make(); $('qr').innerHTML=qr.createSvgTag(5,0);
+  $('out').style.display='block'; $('out').scrollIntoView({behavior:'smooth'});
+};
+</script>
+<!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "ed230a1bbb7c425882192c24ee5f7978"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

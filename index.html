@@ -281,14 +281,33 @@
 
   <section class="band" id="automations">
     <div class="wrap">
-      <h2>אוטומציות AI לעסק</h2>
-      <p class="lead">אחרי שה-AI מכיר אתכם, תנו לו גם לעבוד בשבילכם. חבילות מוכנות, מחיר קבוע, בלי פרויקט ארוך.</p>
+      <h2>שלב 2: ה-AI עובד בשבילכם</h2>
+      <p class="lead">אחרי שה-AI מכיר אתכם, תנו לו גם לענות ללקוחות ולהביא ביקורות. כלים אמיתיים, מוכנים להפעלה, במחיר קבוע.</p>
       <div class="autos">
-        <div class="box"><div class="num">💬</div><h3>עונה במקומך</h3><p>בוט באתר ובוואטסאפ שעונה על שאלות נפוצות, נותן מחירים ושעות, וקובע תורים — 24/7.</p></div>
-        <div class="box"><div class="num">⭐</div><h3>ביקורות אוטומטיות</h3><p>אחרי כל שירות נשלחת ללקוח בקשה לביקורת בגוגל. יותר ביקורות = יותר המלצות של ה-AI.</p></div>
-        <div class="box"><div class="num">🧭</div><h3>אתר שה-AI מבין</h3><p>שאלות ותשובות, נתונים מובנים ופרופיל עסק — נבנים אוטומטית מתוך הבדיקה שלכם.</p></div>
+        <div class="box"><div class="num">💬</div><h3>עוזר AI לאתר</h3>
+          <p>עונה ללקוחות 24/7 על שעות, מחירים, שירותים וחניה, רק לפי המידע שאתם מוסרים. כשלקוח רוצה תור, מפנה אליכם. מותקן בשורת קוד אחת, בכל אתר.</p>
+          <div style="font-weight:800;font-size:20px;margin:6px 0">₪199 <span style="font-size:13px;font-weight:400;color:var(--muted)">לחודש</span></div>
+          <button class="btn" type="button" onclick="window.citedOpen&&window.citedOpen()">נסו את העוזר עכשיו</button>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px">הדגמה על מרפאה בדיונית. שאלו למשל "כמה עולה הלבנה?"</div></div>
+        <div class="box"><div class="num">⭐</div><h3>יותר ביקורות בגוגל</h3>
+          <p>עסקים שמנועי AI ממליצים עליהם הם בדרך כלל עסקים עם הרבה ביקורות. הכלי מכין הודעת וואטסאפ מוכנה וכרטיס QR לדלפק.</p>
+          <div style="font-weight:800;font-size:20px;margin:6px 0">חינם</div>
+          <a class="btn" href="/reviews.html">פתחו את הכלי</a>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px">שליחה אוטומטית אחרי כל לקוח: בקרוב</div></div>
+        <div class="box"><div class="num">🧭</div><h3>אתר שה-AI מבין</h3>
+          <p>שאלות ותשובות, Schema וטקסטים שנכתבים בדיוק לשאלות שבהן לא הוזכרתם. כלול בדוח המלא, ובמסלול "עושים בשבילכם" אנחנו גם מיישמים.</p>
+          <div style="font-weight:800;font-size:20px;margin:6px 0">בדוח המלא</div>
+          <a class="btn" href="/report.html?demo=1">ראו דוח לדוגמה</a></div>
       </div>
-      <p style="margin-top:16px"><button class="btn2" data-plan="automations">רוצה לשמוע כשזה מוכן</button></p>
+      <div class="box" style="margin-top:18px;background:linear-gradient(135deg,#eef2ff,#f5f3ff);border-color:#c7d2fe">
+        <div style="display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+          <div style="flex:1 1 380px"><div style="font-weight:800;font-size:20px">חבילת צמיחה: מעקב חודשי + עוזר AI</div>
+            <div style="color:var(--muted)">דוח חדש כל חודש עם "מה השתנה", ועוזר שעונה ללקוחות באתר. מתחיל אחרי דוח מלא.</div></div>
+          <div style="text-align:center"><div style="font-weight:800;font-size:28px">₪399 <span style="font-size:14px;font-weight:400;color:var(--muted)">לחודש</span></div><div style="font-size:12.5px;color:var(--muted)">במקום ₪448 בנפרד</div></div>
+          <button class="btn2" data-plan="growth">שריינו מקום</button>
+        </div>
+      </div>
+      <div style="margin-top:18px;color:var(--muted);font-size:14px;text-align:center">המסלול: <b>בדיקה חינמית</b> ← <b>דוח מלא</b> (מה לתקן, ותוכן מוכן) ← <b>חבילת צמיחה</b> (מעקב ועוזר) ← <b>עושים בשבילכם</b> (אנחנו מיישמים הכול)</div>
     </div>
   </section>
 
@@ -545,6 +564,7 @@ document.getElementById("wlSend").onclick=async()=>{
   t.textContent=d.wlThanks; t.style.display="block"; document.getElementById("wlEmail").value=""; b.disabled=false;
 };
 </script>
+<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="demo" data-hidden data-title="עוזר לדוגמה · מרפאה בדיונית" defer></script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "ed230a1bbb7c425882192c24ee5f7978"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
