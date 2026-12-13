@@ -497,7 +497,7 @@ async function auditSite(domain, area) {
   const sameAs = [...new Set((html.match(/https?:\/\/(?:www\.)?(?:facebook\.com|instagram\.com|linkedin\.com|youtube\.com|tiktok\.com)\/[^"'\s<>]+/gi) || []))].slice(0, 5);
   const kit = {};
   if (blocked.length) {
-    kit.robots = "# הוסיפו לקובץ robots.txt (והסירו שורות Disallow: / שחוסמות את הבוטים האלה)\n" +
+    kit.robots = "# Allow AI assistants to read this site\n" +
       ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended"].map((b) => `User-agent: ${b}\nAllow: /`).join("\n\n");
   }
   if (!(bizType && ld.hasAddress && ld.hasPhone)) {
