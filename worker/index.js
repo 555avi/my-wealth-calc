@@ -14,8 +14,8 @@
 // Leads: POST /api/lead saves the person + emails the full report, IF BREVO_API_KEY is set.
 
 const D = {
-  GEMINI_ENGINE_MODEL: "gemini-2.5-flash-lite",
-  GEMINI_JUDGE_MODEL: "gemini-2.5-flash-lite",
+  GEMINI_ENGINE_MODEL: "gemini-3.5-flash-lite",
+  GEMINI_JUDGE_MODEL: "gemini-3.5-flash-lite",
   OPENAI_ENGINE_MODEL: "gpt-5.5",
   OPENAI_JUDGE_MODEL: "gpt-5.5",
   WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
@@ -189,7 +189,7 @@ async function callWorkersAI(env, { model, input, jsonOut }) {
 }
 
 async function callOpenRouter(env, { model, input, jsonOut, web = false }) {
-  const body = { model, messages: [{ role: "user", content: input }] };
+  const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900 };
   if (jsonOut) body.response_format = { type: "json_object" };
   if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: 5 }];
   for (let i = 0; i < 2; i++) {
