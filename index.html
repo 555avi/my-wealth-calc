@@ -181,6 +181,7 @@
               <input id="area" data-i18n-ph="areaPh" placeholder="אזור (לא חובה)" autocomplete="off" aria-label="area">
               <button class="btn" id="go" data-i18n="checkBtn">בדוק בחינם →</button>
             </div>
+            <div id="ts" style="margin-top:10px"></div>
             <div id="status" aria-live="polite" style="font-size:14px;color:var(--muted);margin-top:10px;min-height:18px"></div>
 
             <div class="result" id="res" aria-live="polite">
@@ -316,7 +317,7 @@
 
   <footer class="wrap">
     <div>Cited · <span data-i18n="footTag">בדיקת נראוּת AI בעברית</span> · ChatGPT · Claude · Gemini · Perplexity · Grok</div>
-    <div><a onclick="toggleLegal('privacy')" data-i18n="privLink">מדיניות פרטיות</a> · <a onclick="toggleLegal('terms')" data-i18n="termsLink">תנאי שימוש</a></div>
+    <div><a onclick="toggleLegal('privacy')" data-i18n="privLink">מדיניות פרטיות</a> · <a onclick="toggleLegal('terms')" data-i18n="termsLink">תנאי שימוש</a> · <a href="/method.html">איך אנחנו מודדים</a></div>
   </footer>
 
 
@@ -340,6 +341,11 @@ if(new URLSearchParams(location.search).get("lang")==="en")applyLang("en");
 
 function toggleLegal(id){const e=document.getElementById(id);e.classList.toggle("show");if(e.classList.contains("show"))e.scrollIntoView({behavior:"smooth",block:"center"});}
 const WORKER="https://cited-engine.555666r0.workers.dev/api/check";
+// Cloudflare Turnstile site key (public). Empty = protection off.
+const TS_SITEKEY="";
+if(TS_SITEKEY){const sc=document.createElement('script');sc.src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=tsReady";sc.async=true;document.head.appendChild(sc);}
+let TS_ID=null;
+window.tsReady=function(){TS_ID=turnstile.render('#ts',{sitekey:TS_SITEKEY,language:'he',size:'flexible'});};
 async function run(){
   const biz=document.getElementById('biz').value.trim();
   if(!biz){document.getElementById('biz').focus();return;}
@@ -348,14 +354,15 @@ async function run(){
   const d=I18N[LANG], st=document.getElementById('status'), go=document.getElementById('go');
   go.disabled=true; st.textContent=d.checking; document.getElementById('details').innerHTML="";
   try{
-    const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({business:biz,domain,area})});
+    const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({business:biz,domain,area,ts:(TS_SITEKEY&&window.turnstile)?turnstile.getResponse(TS_ID):undefined})});
     const data=await r.json();
+    if(TS_SITEKEY&&window.turnstile)turnstile.reset(TS_ID);
     if(!r.ok||data.error) throw new Error(data.error||("HTTP "+r.status));
     renderResult(data,d); st.textContent="";
   }catch(e){ st.textContent=d.err+" ["+((e&&e.message)||e)+"]"; }
   finally{ go.disabled=false; }
 }
-function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 let LAST_DATA=null;
 function engineGrid(data,d){
   const he=LANG==='he';
@@ -401,7 +408,46 @@ function renderResult(data,d){
   const rows=(data.questions||[]).map(x=>{const tag=x.mentioned?(he?"מוזכר":"mentioned"):(he?"לא מוזכר":"not mentioned");const c=x.mentioned?'var(--good)':'var(--bad)';return `<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:13px"><span style="color:${c};font-weight:700">${x.mentioned?'✓':'✗'}</span> <b style="color:${c};font-size:11.5px">${tag}</b> · ${esc(x.question)}${x.competitors&&x.competitors.length?`<div style="color:var(--muted);font-size:12px;margin-top:2px">${d.alsoSeen} ${esc(x.competitors.join(', '))}</div>`:''}</div>`;}).join('');
   const adv=(data.advice&&data.advice.length)?`<div style="margin-top:16px"><div style="font-weight:700;margin-bottom:7px">${d.adviceTitle}</div>${data.advice.map(a=>`<div style="background:var(--panel2);border-right:3px solid var(--accent);border-radius:6px;padding:9px 11px;margin-bottom:7px;font-size:13px">${esc(a)}</div>`).join('')}</div>`:'';
   document.getElementById('details').innerHTML=`<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px"><div style="font-size:15px;margin-bottom:5px">${summary}</div><div style="color:var(--muted);font-size:12.5px">${meaning}</div>${siteLine?`<div style="color:var(--good);font-size:12px;margin-top:7px">${siteLine}</div>`:''}</div><div style="font-weight:700;font-size:13px;margin:16px 0 4px">${listHdr}</div>${rows}<div style="color:var(--muted);font-size:12px;margin-top:10px">${d.engineLine} ${data.live||0} ${LANG==='he'?'מנועים':'engines'} · ${data.mentioned}/${data.total} ${d.mentionsWord}</div>${adv}`;
+  document.getElementById('details').insertAdjacentHTML('beforeend',transparencyHtml(data));
   document.getElementById('res').scrollIntoView({behavior:'smooth',block:'center'});
+}
+// Transparency: position & tone, the sites AI relied on, and every real answer.
+function transparencyHtml(data){
+  const he=LANG==='he', box='background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px';
+  const h=(t)=>`<div style="font-weight:700;font-size:14px;margin-bottom:8px">${t}</div>`;
+  let out='';
+  // position + tone
+  const sm=data.sentiment||{}, ns=(sm.positive||0)+(sm.neutral||0)+(sm.negative||0);
+  if(data.mentioned){
+    const posTxt=data.avg_position?(he?`מקום ממוצע ברשימה: <b>${data.avg_position}</b> · מקום ראשון ב־<b>${data.first_place||0}</b> תשובות`:`Average place in the list: <b>${data.avg_position}</b> · first place in <b>${data.first_place||0}</b> answers`):'';
+    const toneTxt=ns?(he?`טון: <span style="color:var(--good)">חיובי ${sm.positive||0}</span> · ניטרלי ${sm.neutral||0} · <span style="color:var(--bad)">שלילי ${sm.negative||0}</span>`:`Tone: <span style="color:var(--good)">positive ${sm.positive||0}</span> · neutral ${sm.neutral||0} · <span style="color:var(--bad)">negative ${sm.negative||0}</span>`):'';
+    if(posTxt||toneTxt) out+=`<div style="${box}">${h(he?'איך ה-AI מציג אותך':'How AI presents you')}<div style="font-size:13px;line-height:1.9">${posTxt}${posTxt&&toneTxt?'<br>':''}${toneTxt}</div></div>`;
+  }
+  // sources
+  const src=data.sources||[];
+  if(src.length){
+    const rows=src.map(s=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><a href="${esc(s.url)}" target="_blank" rel="noopener nofollow" style="color:var(--accent);direction:ltr">${esc(s.domain)}</a><span style="color:var(--muted);white-space:nowrap">${he?`ב־${s.share}% מהתשובות`:`${s.share}% of answers`}</span></div>`).join('');
+    const own=data.own_site_cited?(he?'✓ האתר שלך נמצא בין המקורות.':'✓ Your website is among the sources.'):(he?'✗ האתר שלך לא הופיע כמקור. כדאי להופיע באתרים שברשימה.':'✗ Your website was not used as a source. Aim to appear on the sites listed.');
+    out+=`<div style="${box}">${h(he?'האתרים שה-AI הסתמך עליהם':'Sites the AI relied on')}<div style="color:var(--muted);font-size:12px;margin-bottom:6px">${he?'מכאן ה-AI לוקח את ההמלצות. מי שמופיע כאן — מומלץ.':'This is where AI gets its recommendations.'}</div>${rows}<div style="font-size:12.5px;margin-top:8px;color:${data.own_site_cited?'var(--good)':'var(--bad)'}">${own}</div></div>`;
+  }
+  // real answers
+  const ans=data.answers||[];
+  if(ans.length){
+    const tone={positive:he?'חיובי':'positive',neutral:he?'ניטרלי':'neutral',negative:he?'שלילי':'negative'};
+    const clean=(t)=>esc(String(t).replace(/\*\*|__|^#+\s*/gm,''));
+    const items=ans.map(a=>{
+      const c=a.mentioned?'var(--good)':'var(--bad)';
+      const tag=a.mentioned?((he?'הוזכרת':'mentioned')+(a.position?(he?` · מקום ${a.position}`:` · #${a.position}`):'')+(a.sentiment?` · ${tone[a.sentiment]}`:'')):(he?'לא הוזכרת':'not mentioned');
+      const q=a.quote?`<div style="background:#fff;border-right:3px solid var(--good);padding:7px 9px;margin:8px 0;font-size:13px">״${esc(a.quote)}״</div>`:'';
+      const srcs=(a.sources||[]).slice(0,5).map(s=>{let d='';try{d=new URL(s.url).hostname.replace(/^www\./,'')}catch(_){}return d?`<a href="${esc(s.url)}" target="_blank" rel="noopener nofollow" style="color:var(--accent);direction:ltr">${esc(d)}</a>`:''}).filter(Boolean).join(' · ');
+      return `<details style="border-bottom:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;font-size:13px"><b>${esc(a.engine)}</b> · ${esc(a.question)} <span style="color:${c};font-weight:700;font-size:12px">${tag}</span></summary>${q}<div style="white-space:pre-wrap;font-size:12.5px;color:#333;max-height:260px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:6px">${clean(a.text)}</div>${srcs?`<div style="font-size:12px;color:var(--muted);margin-top:6px">${he?'מקורות:':'Sources:'} ${srcs}</div>`:''}</details>`;
+    }).join('');
+    out+=`<div style="${box}">${h(he?`מה ה-AI ענה בפועל (${ans.length} תשובות)`:`What the AI actually answered (${ans.length} answers)`)}<div style="color:var(--muted);font-size:12px;margin-bottom:4px">${he?'לחצו על שורה כדי לראות את התשובה המלאה, מילה במילה.':'Tap a row to see the full answer, word for word.'}</div>${items}</div>`;
+  }
+  // timestamp + method
+  let when='';try{when=new Date(data.checked_at).toLocaleString(he?'he-IL':'en-GB',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'})}catch(_){}
+  out+=`<div style="color:var(--muted);font-size:12px;margin-top:10px">${he?'נבדק ב־':'Checked on '}${esc(when)} · <a href="/method.html" style="color:var(--muted);text-decoration:underline">${he?'איך אנחנו מודדים':'How we measure'}</a></div>`;
+  return out;
 }
 document.getElementById('go').onclick=run;
 document.getElementById('biz').addEventListener('keydown',e=>{if(e.key==='Enter')run();});

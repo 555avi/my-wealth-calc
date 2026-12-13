@@ -188,7 +188,18 @@ async function callWorkersAI(env, { model, input, jsonOut }) {
   return typeof out === "string" ? out : JSON.stringify(out || "");
 }
 
-async function callOpenRouter(env, { model, input, jsonOut, web = false }) {
+// Collect the web pages an engine relied on (OpenRouter url_citation annotations, Perplexity citations).
+function extractSources(data) {
+  const out = [];
+  const add = (url, title) => { if (typeof url === "string" && /^https?:\/\//i.test(url) && !out.some((x) => x.url === url)) out.push({ url, title: (title || "").toString().slice(0, 120) }); };
+  const msg = data.choices?.[0]?.message || {};
+  for (const a of msg.annotations || []) if (a && a.type === "url_citation") add(a.url_citation?.url || a.url, a.url_citation?.title || a.title);
+  for (const c of data.citations || []) add(typeof c === "string" ? c : c?.url, c?.title);
+  for (const r of data.search_results || []) add(r?.url, r?.title);
+  return out.slice(0, 10);
+}
+
+async function callOpenRouter(env, { model, input, jsonOut, web = false, withSources = false }) {
   const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900 };
   if (jsonOut) body.response_format = { type: "json_object" };
   if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: 5 }];
@@ -201,7 +212,8 @@ async function callOpenRouter(env, { model, input, jsonOut, web = false }) {
     if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
     if (!r.ok) throw new Error("OpenRouter " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
     const data = await r.json();
-    return data.choices?.[0]?.message?.content || "";
+    const text = data.choices?.[0]?.message?.content || "";
+    return withSources ? { text, sources: extractSources(data) } : text;
   }
   throw new Error("OpenRouter busy");
 }
@@ -230,6 +242,13 @@ async function ask(env, id, { input, web = false, jsonOut = false }) {
     case "openrouter": return callOpenRouter(env, { model, input, jsonOut });
     default: return callWorkersAI(env, { model, input, jsonOut });
   }
+}
+
+// An engine's answer plus the pages it cited (sources only available via OpenRouter).
+async function askEngine(env, id, input) {
+  if (viaOpenRouter(env, id))
+    return callOpenRouter(env, { model: env["OR_MODEL_" + id.toUpperCase()] || OR_MODELS[id], input, web: true, withSources: true });
+  return { text: await ask(env, id, { input, web: true }), sources: [] };
 }
 
 // --- pipeline ------------------------------------------------------------
@@ -272,14 +291,18 @@ async function judgeAnswer(env, id, { business, domain, question, answer }) {
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}". It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (exclude "${business}"; exclude movies, TV shows, people, place names and generic words). Return JSON only: {"mentioned":true|false,"competitors":["..."]}`,
+      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}". It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (exclude "${business}"; exclude movies, TV shows, people, place names and generic words), in the order they appear. 3) If mentioned: "position" = its place among all businesses named in the answer (1 = first named), "sentiment" = how the answer presents it: "positive", "neutral" or "negative", and "quote" = the single sentence from the answer that mentions it, copied EXACTLY character for character. If not mentioned use null for all three. Return JSON only: {"mentioned":true|false,"competitors":["..."],"position":1|null,"sentiment":"positive"|"neutral"|"negative"|null,"quote":"..."|null}`,
     });
     const p = parseJSON(out);
     if (p && typeof p.mentioned === "boolean") {
       const competitors = Array.isArray(p.competitors)
         ? p.competitors.filter((c) => typeof c === "string" && c.trim() && norm(c) !== norm(business)).slice(0, 6)
         : [];
-      return { mentioned: p.mentioned, competitors };
+      const flat = (t) => String(t || "").replace(/[*_`#]/g, "").replace(/\s+/g, " ").trim();
+      const quote = p.mentioned && typeof p.quote === "string" && p.quote.trim().length >= 4 && flat(answer).includes(flat(p.quote)) ? flat(p.quote).slice(0, 400) : null; // only a verbatim quote
+      const position = p.mentioned && Number.isInteger(p.position) && p.position >= 1 && p.position <= 30 ? p.position : null;
+      const sentiment = p.mentioned && ["positive", "neutral", "negative"].includes(p.sentiment) ? p.sentiment : null;
+      return { mentioned: p.mentioned, competitors, position, sentiment, quote };
     }
   } catch (_) {}
   // fallback: substring (also checks the domain root, e.g. "amazon")
@@ -292,12 +315,17 @@ async function runEngine(env, id, { business, domain, questions }) {
   const runs = Math.max(1, Number(env.RUNS || D.RUNS));
   const per = await Promise.all(questions.map(async (q) => {
     const answers = await Promise.all(Array.from({ length: runs }, () =>
-      ask(env, id, { input: q, web: true }).catch(() => "")));
-    const valid = answers.filter((a) => a && a.trim());
-    const verdicts = await Promise.all(valid.map((answer) => judgeAnswer(env, id, { business, domain, question: q, answer })));
+      askEngine(env, id, q).catch(() => ({ text: "", sources: [] }))));
+    const valid = answers.filter((a) => a && a.text && a.text.trim());
+    const verdicts = await Promise.all(valid.map((a) => judgeAnswer(env, id, { business, domain, question: q, answer: a.text })));
     const hits = verdicts.filter((v) => v.mentioned).length;
     const competitors = verdicts.flatMap((v) => v.competitors || []);
-    return { question: q, mentioned: hits > 0, hits, answers: valid.length, competitors };
+    const items = valid.map((a, i) => ({
+      text: a.text.replace(/\r/g, "").slice(0, 1800), sources: a.sources || [],
+      mentioned: !!verdicts[i].mentioned, position: verdicts[i].position ?? null,
+      sentiment: verdicts[i].sentiment ?? null, quote: verdicts[i].quote ?? null,
+    }));
+    return { question: q, mentioned: hits > 0, hits, answers: valid.length, competitors, items };
   }));
   const mentions = per.reduce((s, x) => s + x.hits, 0);
   const total = per.reduce((s, x) => s + x.answers, 0);
@@ -389,11 +417,35 @@ async function runCheck(env, { business, domain, area }) {
 
   const advice = buildAdvice({ score: liveScore, questions: merged, competitors, engines, site_read: !!siteText });
 
+  // Transparency: every real answer, the pages engines relied on, position and tone.
+  const answers = [];
+  for (const id of GRID_ORDER) {
+    const r = byId[id]; if (!r) continue;
+    r.per.forEach((x) => (x.items || []).forEach((it) => answers.push({ engine: META[id].name, engine_id: id, question: x.question, ...it })));
+  }
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (_) { return ""; } };
+  const srcTally = {};
+  for (const a of answers) {
+    const seen = new Set();
+    for (const s of a.sources) { const h = host(s.url); if (!h || seen.has(h)) continue; seen.add(h); (srcTally[h] = srcTally[h] || { domain: h, count: 0, url: s.url }).count++; }
+  }
+  const withSources = answers.filter((a) => a.sources.length).length;
+  const sources = Object.values(srcTally).sort((a, b) => b.count - a.count).slice(0, 8)
+    .map((s) => ({ ...s, share: Math.round((s.count / Math.max(withSources, 1)) * 100) }));
+  const pos = answers.filter((a) => a.mentioned && a.position).map((a) => a.position);
+  const sentiment = { positive: 0, neutral: 0, negative: 0 };
+  for (const a of answers) if (a.mentioned && a.sentiment) sentiment[a.sentiment]++;
+  const myDomain = host(/^https?:/i.test(domain || "") ? domain : "https://" + (domain || "x.invalid"));
+  const ownSiteCited = !!myDomain && answers.some((a) => a.sources.some((s) => host(s.url) === myDomain));
+
   return {
     business, category, area: area || null,
     score: liveScore, knows, live: live.length,
     mentioned, total,
     questions: merged, competitors, advice, engines,
+    answers, sources, sources_answers: withSources, own_site_cited: ownSiteCited,
+    avg_position: pos.length ? Math.round((pos.reduce((s, x) => s + x, 0) / pos.length) * 10) / 10 : null,
+    first_place: pos.filter((x) => x === 1).length, sentiment,
     runs: Math.max(1, Number(env.RUNS || D.RUNS)),
     preview: live.every((r) => r.id === "workersai" || r.id === "openrouter"),
     site_read: !!siteText,
@@ -470,6 +522,19 @@ async function db(env) {
   }
   return env.DB;
 }
+// Cloudflare Turnstile (free bot protection). Active only once TURNSTILE_SECRET is set.
+async function turnstileOk(env, request, token) {
+  if (!token || typeof token !== "string") return false;
+  try {
+    const fd = new FormData();
+    fd.append("secret", env.TURNSTILE_SECRET); fd.append("response", token);
+    fd.append("remoteip", request.headers.get("CF-Connecting-IP") || "");
+    const r = await tFetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: fd }, 8000);
+    const d = await r.json();
+    return !!d.success;
+  } catch (_) { return false; }
+}
+
 async function ipHash(request) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cited:" + ip));
@@ -509,7 +574,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v7", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB }, env);
+      return json({ ok: true, version: "v8", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
@@ -521,6 +586,8 @@ export default {
       const business = (b.business || "").toString().trim();
       if (!business) return json({ error: "business is required" }, env, 400);
       const input = { business, domain: (b.domain || "").toString().trim(), area: (b.area || "").toString().trim() };
+      if (env.TURNSTILE_SECRET && !(await turnstileOk(env, request, b.ts)))
+        return json({ error: "אימות האבטחה נכשל. רעננו את הדף ונסו שוב." }, env, 403);
       try {
         const result = await runCheck(env, input);
         await logCheck(env, request, input, result, null);
