@@ -14,15 +14,17 @@
 // Leads: POST /api/lead saves the person + emails the full report, IF BREVO_API_KEY is set.
 
 const D = {
-  GEMINI_ENGINE_MODEL: "gemini-2.0-flash",
-  GEMINI_JUDGE_MODEL: "gemini-2.0-flash",
-  OPENAI_ENGINE_MODEL: "gpt-4o-mini",
-  OPENAI_JUDGE_MODEL: "gpt-4o-mini",
+  GEMINI_ENGINE_MODEL: "gemini-3.5-flash",
+  GEMINI_JUDGE_MODEL: "gemini-3.5-flash",
+  OPENAI_ENGINE_MODEL: "gpt-5.5",
+  OPENAI_JUDGE_MODEL: "gpt-5.5",
   WORKERSAI_ENGINE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
   WORKERSAI_JUDGE_MODEL: "@cf/meta/llama-3.2-3b-instruct",
   OPENROUTER_ENGINE_MODEL: "meta-llama/llama-3.1-8b-instruct",
   ALLOW_ORIGIN: "https://mycapitalcalc.com",
   N_QUESTIONS: 3,
+  RUNS: 2,          // each question is asked this many times per engine (answers vary run to run)
+  DAILY_LIMIT: 3,   // free checks per IP per day (protects the API budget)
 };
 
 // Display grid — every engine the product reports on, in order. Real score if we queried it, else "בקרוב".
@@ -36,14 +38,34 @@ const META = {
 };
 const GRID_ORDER = ["openai", "claude", "gemini", "perplexity", "grok", "workersai"];
 
-// Engines we can actually query right now, most-capable first.
+// Engines customers actually use, queried with live web search. Only these produce a public score.
+// Workers AI / OpenRouter (open models, no web search) do not reflect what customers see, so they are
+// used only when ALLOW_PREVIEW="1" — for testing, never for the public score.
 function liveEngineIds(env) {
   const ids = [];
   if (env.GEMINI_API_KEY) ids.push("gemini");
   if (env.OPENAI_API_KEY) ids.push("openai");
-  if (env.AI) ids.push("workersai");
-  if (!ids.length && env.OPENROUTER_API_KEY) ids.push("openrouter");
+  if (!ids.length && env.ALLOW_PREVIEW === "1") {
+    if (env.AI) ids.push("workersai");
+    else if (env.OPENROUTER_API_KEY) ids.push("openrouter");
+  }
   return ids;
+}
+
+// Simple per-IP daily limit on the edge cache (no extra setup). Per data-center, so it is a
+// deterrent against abuse, not a hard global quota.
+async function overLimit(request, env) {
+  const limit = Number(env.DAILY_LIMIT || D.DAILY_LIMIT);
+  if (!limit || typeof caches === "undefined") return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const day = new Date().toISOString().slice(0, 10);
+  const key = new Request(`https://cited-rate.internal/${encodeURIComponent(ip)}/${day}`);
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  const count = hit ? Number(await hit.text()) || 0 : 0;
+  if (count >= limit) return true;
+  await cache.put(key, new Response(String(count + 1), { headers: { "Cache-Control": "max-age=86400" } }));
+  return false;
 }
 
 function cors(env) {
@@ -234,15 +256,21 @@ async function judgeAnswer(env, id, { business, domain, question, answer }) {
   return { mentioned: mentionsBiz(answer, business, domain), competitors: [] };
 }
 
-// One engine answers all the questions (in parallel), each answer judged by the same engine.
+// One engine answers every question RUNS times (in parallel), each answer judged by the same engine.
+// Score = share of all answers that mention the business. Answers with no text are not counted.
 async function runEngine(env, id, { business, domain, questions }) {
+  const runs = Math.max(1, Number(env.RUNS || D.RUNS));
   const per = await Promise.all(questions.map(async (q) => {
-    const answer = await ask(env, id, { input: q, web: true }).catch(() => ask(env, id, { input: q, web: false }).catch(() => ""));
-    const v = await judgeAnswer(env, id, { business, domain, question: q, answer });
-    return { question: q, mentioned: v.mentioned, competitors: v.competitors };
+    const answers = await Promise.all(Array.from({ length: runs }, () =>
+      ask(env, id, { input: q, web: true }).catch(() => "")));
+    const valid = answers.filter((a) => a && a.trim());
+    const verdicts = await Promise.all(valid.map((answer) => judgeAnswer(env, id, { business, domain, question: q, answer })));
+    const hits = verdicts.filter((v) => v.mentioned).length;
+    const competitors = verdicts.flatMap((v) => v.competitors || []);
+    return { question: q, mentioned: hits > 0, hits, answers: valid.length, competitors };
   }));
-  const mentions = per.filter((x) => x.mentioned).length;
-  const total = questions.length;
+  const mentions = per.reduce((s, x) => s + x.hits, 0);
+  const total = per.reduce((s, x) => s + x.answers, 0);
   return { per, mentions, total, score: Math.round((mentions / Math.max(total, 1)) * 100) };
 }
 
@@ -298,19 +326,18 @@ async function runCheck(env, { business, domain, area }) {
   if (!live.length) throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
 
   const allPer = live.flatMap((r) => r.per);
+  const answerCount = allPer.reduce((s, x) => s + (x.answers || 0), 0);
   const tally = {};
   for (const x of allPer) {
-    const seen = new Set();
-    for (const name of x.competitors || []) {
+    for (const name of x.competitors || []) {   // one entry per answer that named it
       const key = norm(name);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
+      if (!key) continue;
       if (!tally[key]) tally[key] = { name, count: 0 };
       tally[key].count++;
     }
   }
   const competitors = Object.values(tally)
-    .map((t) => ({ name: t.name, share: Math.round((t.count / Math.max(allPer.length, 1)) * 100) }))
+    .map((t) => ({ name: t.name, share: Math.round((Math.min(t.count, answerCount) / Math.max(answerCount, 1)) * 100) }))
     .filter((x) => x.share > 0)
     .sort((a, b) => b.share - a.share)
     .slice(0, 5);
@@ -322,11 +349,9 @@ async function runCheck(env, { business, domain, area }) {
   const merged = questions.map((q, i) => ({ question: q, mentioned: live.some((r) => r.per[i] && r.per[i].mentioned) }));
 
   const byId = Object.fromEntries(live.map((r) => [r.id, r]));
-  const engines = GRID_ORDER.map((id) => {
+  const engines = GRID_ORDER.filter((id) => byId[id]).map((id) => {
     const m = META[id], r = byId[id];
-    return r
-      ? { id, name: m.name, sub: m.sub, status: "live", score: r.score, mentioned: r.mentions, total: r.total, knows: r.mentions > 0 }
-      : { id, name: m.name, sub: m.sub, status: "soon" };
+    return { id, name: m.name, sub: m.sub, status: "live", score: r.score, mentioned: r.mentions, total: r.total, knows: r.mentions > 0 };
   });
 
   const advice = buildAdvice({ score: liveScore, questions: merged, competitors, engines, site_read: !!siteText });
@@ -336,6 +361,8 @@ async function runCheck(env, { business, domain, area }) {
     score: liveScore, knows, live: live.length,
     mentioned, total,
     questions: merged, competitors, advice, engines,
+    runs: Math.max(1, Number(env.RUNS || D.RUNS)),
+    preview: live.every((r) => r.id === "workersai" || r.id === "openrouter"),
     site_read: !!siteText,
     checked_at: new Date().toISOString(),
     note: "Real check — each score comes from live queries to that engine.",
@@ -401,11 +428,12 @@ export default {
 
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v4", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
+      return json({ ok: true, version: "v5", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
-      if (!liveEngineIds(env).length) return json({ error: "server not configured (no AI engine available)" }, env, 500);
+      if (!liveEngineIds(env).length) return json({ error: "הבדיקה לא זמינה כרגע. נסו שוב מאוחר יותר." }, env, 503);
+      if (await overLimit(request, env)) return json({ error: "הגעתם למספר הבדיקות החינמיות להיום. רוצים בדיקה מלאה? השאירו מייל למטה." }, env, 429);
       let b;
       try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
       const business = (b.business || "").toString().trim();

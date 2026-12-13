@@ -6,11 +6,13 @@
   "ai": { "binding": "AI" },
   "vars": {
     "ALLOW_ORIGIN": "https://mycapitalcalc.com",
-    "N_QUESTIONS": "4",
-    "GEMINI_ENGINE_MODEL": "gemini-2.0-flash",
-    "GEMINI_JUDGE_MODEL": "gemini-2.0-flash",
-    "OPENAI_ENGINE_MODEL": "gpt-4o-mini",
-    "OPENAI_JUDGE_MODEL": "gpt-4o-mini",
+    "N_QUESTIONS": "3",
+    "RUNS": "2",
+    "DAILY_LIMIT": "3",
+    "GEMINI_ENGINE_MODEL": "gemini-3.5-flash",
+    "GEMINI_JUDGE_MODEL": "gemini-3.5-flash",
+    "OPENAI_ENGINE_MODEL": "gpt-5.5",
+    "OPENAI_JUDGE_MODEL": "gpt-5.5",
     "WORKERSAI_ENGINE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "WORKERSAI_JUDGE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "OPENROUTER_ENGINE_MODEL": "meta-llama/llama-3.1-8b-instruct"
