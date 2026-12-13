@@ -159,11 +159,11 @@ async function callGemini(env, { model, input, web, jsonOut }) {
   const body = { contents: [{ parts: [{ text: input }] }] };
   if (web) body.tools = [{ google_search: {} }];
   if (jsonOut) body.generationConfig = { responseMimeType: "application/json" };
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   for (let i = 0; i < 2; i++) {
-    const r = await tFetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await tFetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY).trim() }, body: JSON.stringify(body) });
     if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
-    if (!r.ok) throw new Error("Gemini " + r.status);
+    if (!r.ok) throw new Error("Gemini " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
     const data = await r.json();
     const parts = data.candidates?.[0]?.content?.parts || [];
     return parts.map((p) => p.text || "").join("");
@@ -199,7 +199,7 @@ async function callOpenRouter(env, { model, input, jsonOut, web = false }) {
       body: JSON.stringify(body),
     });
     if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
-    if (!r.ok) throw new Error("OpenRouter " + r.status);
+    if (!r.ok) throw new Error("OpenRouter " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
     const data = await r.json();
     return data.choices?.[0]?.message?.content || "";
   }
@@ -459,6 +459,15 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/selftest") {   // one tiny call per engine; shows errors, never keys
+      const ids = liveEngineIds(env);
+      const out = await Promise.all(ids.map(async (id) => {
+        const t = Date.now();
+        try { const a = await ask(env, id, { input: "Reply with the word OK.", web: id !== "workersai" }); return { id, ok: true, ms: Date.now() - t, sample: String(a).slice(0, 40) }; }
+        catch (e) { return { id, ok: false, ms: Date.now() - t, error: String((e && e.message) || e).replace(/key=[^&\s"]+/gi, "key=***").slice(0, 400) }; }
+      }));
+      return json({ keyPrefix: env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim().slice(0, 3) + "…" : null, engines: out }, env, 200);
+    }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
       return json({ ok: true, version: "v6", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
