@@ -1,13 +1,19 @@
 # Cited
 
 > Cited is a free AI-visibility (GEO) checker for the Hebrew / Israeli market. It measures how
-> well AI engines — ChatGPT, Claude, Gemini, Google AI and Perplexity — know and recommend a
+> well AI engines — ChatGPT, Claude, Gemini, Perplexity and Grok — know and recommend a
 > business when customers ask for a recommendation in its field, and what to do to appear more.
 
 ## What Cited does
-- Free quick check: enter a business name + website + area, and get an AI-visibility score,
-  which customer questions already recommend you, the competitors AI prefers, and concrete fixes.
-- It reads the business's website to tailor the check.
+- Free check (no signup, no cost): a 16-point technical audit of the business website for AI
+  readiness (AI crawler access in robots.txt and at the firewall, readable text, Schema.org,
+  FAQ, phone, area, llms.txt, sitemap) with ready-to-paste fixes, plus whether Gemini knows the
+  business from memory, with the full answers word for word.
+- Full report (paid, one-time): ChatGPT, Claude, Gemini, Perplexity and Grok, each with live web
+  search, on 10 customer questions; competitor matrix per engine; a source map of the sites AI
+  cites for competitors but not for you; ready content (FAQ, homepage text, Google Business
+  Profile description, pages to add); a prioritized action plan.
+- Monthly monitoring (paid): the full report every month on the same questions, with what changed.
 
 ## Who it is for
 - Business owners, marketers and agencies in Israel who want to be recommended by AI assistants.
@@ -16,5 +22,7 @@
 - נראוּת AI · קידום AI · שיווק AI לעסקים · GEO (Generative Engine Optimization) · AEO (Answer Engine Optimization)
 
 ## Site
-- Home: https://mycapitalcalc.com/
-- Contact: via the form on the homepage.
+- Home and free check: https://mycapitalcalc.com/
+- How we measure: https://mycapitalcalc.com/method.html
+- Sample full report (fictional business): https://mycapitalcalc.com/report.html?demo=1
+- Guides by field: https://mycapitalcalc.com/geo/dentists.html (also lawyers, accountants, plumbers, garages, restaurants)
