@@ -454,6 +454,45 @@ async function saveLead(env, { email, business, score, consent, plan, data }) {
   return { saved, sent };
 }
 
+// --- database (Cloudflare D1, binding DB): every check and every lead is kept -------------
+let dbReady = false;
+async function db(env) {
+  if (!env.DB) return null;
+  if (!dbReady) {
+    await env.DB.batch([
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS leads (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')),
+        email TEXT, business TEXT, plan TEXT, consent INTEGER, score INTEGER, emailed INTEGER, source TEXT)`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS checks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')),
+        day TEXT, ip_hash TEXT, business TEXT, domain TEXT, area TEXT, category TEXT, score INTEGER, engines TEXT, ok INTEGER, error TEXT)`),
+      env.DB.prepare(`CREATE INDEX IF NOT EXISTS checks_day ON checks(day)`),
+    ]);
+    dbReady = true;
+  }
+  return env.DB;
+}
+async function ipHash(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cited:" + ip));
+  return [...new Uint8Array(buf)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// Hard cap on paid checks per day across everyone (protects the AI budget). GLOBAL_DAILY_CAP, default 40.
+async function overGlobalCap(env) {
+  const d = await db(env).catch(() => null);
+  if (!d) return false;
+  const cap = Number(env.GLOBAL_DAILY_CAP || 40);
+  const row = await d.prepare("SELECT COUNT(*) AS n FROM checks WHERE day = ? AND ok = 1").bind(new Date().toISOString().slice(0, 10)).first().catch(() => null);
+  return !!row && row.n >= cap;
+}
+async function logCheck(env, request, input, result, error) {
+  try {
+    const d = await db(env); if (!d) return;
+    await d.prepare("INSERT INTO checks (day, ip_hash, business, domain, area, category, score, engines, ok, error) VALUES (?,?,?,?,?,?,?,?,?,?)")
+      .bind(new Date().toISOString().slice(0, 10), await ipHash(request), input.business, input.domain, input.area,
+        result ? result.category || "" : "", result ? result.score || 0 : null,
+        result ? JSON.stringify((result.engines || []).map((e) => [e.id, e.score])) : "", result ? 1 : 0, error ? String(error).slice(0, 300) : null).run();
+  } catch (e) { console.log("DB check log failed", String(e)); }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
@@ -470,24 +509,25 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v6", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY }, env);
+      return json({ ok: true, version: "v7", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
       if (!liveEngineIds(env).length) return json({ error: "הבדיקה לא זמינה כרגע. נסו שוב מאוחר יותר." }, env, 503);
+      if (await overGlobalCap(env)) return json({ error: "הבדיקות החינמיות להיום נגמרו. השאירו מייל ונשלח לכם את הבדיקה מחר." }, env, 429);
       if (await overLimit(request, env)) return json({ error: "הגעתם למספר הבדיקות החינמיות להיום. רוצים בדיקה מלאה? השאירו מייל למטה." }, env, 429);
       let b;
       try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
       const business = (b.business || "").toString().trim();
       if (!business) return json({ error: "business is required" }, env, 400);
+      const input = { business, domain: (b.domain || "").toString().trim(), area: (b.area || "").toString().trim() };
       try {
-        return json(await runCheck(env, {
-          business,
-          domain: (b.domain || "").toString().trim(),
-          area: (b.area || "").toString().trim(),
-        }), env);
+        const result = await runCheck(env, input);
+        await logCheck(env, request, input, result, null);
+        return json(result, env);
       } catch (e) {
-        return json({ error: String((e && e.message) || e) }, env, 502);
+        await logCheck(env, request, input, null, (e && e.message) || e);
+        return json({ error: "הבדיקה לא הצליחה כרגע. נסו שוב בעוד כמה דקות." }, env, 502);
       }
     }
 
@@ -506,7 +546,13 @@ export default {
         plan,
         data,
       });
-      // Even without a provider we acknowledge so the UX is clean; the lead is only persisted when Brevo is connected.
+      // Always kept in our own database, whether or not an email provider is connected.
+      try {
+        const d = await db(env);
+        if (d) await d.prepare("INSERT INTO leads (email, business, plan, consent, score, emailed, source) VALUES (?,?,?,?,?,?,?)")
+          .bind(email, (b.business || (data && data.business) || "").toString().trim(), plan, b.consent ? 1 : 0, (data && data.score) || 0, result.sent ? 1 : 0, data ? "check" : "waitlist").run();
+        result.stored = !!d;
+      } catch (e) { result.stored = false; console.log("DB lead failed", String(e)); }
       console.log("LEAD", JSON.stringify({ email, business: b.business, plan, consent: !!b.consent, ...result }));
       return json({ ok: true, ...result }, env);
     }
