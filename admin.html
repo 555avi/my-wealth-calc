@@ -23,7 +23,11 @@
 <div class="wrap">
   <h2>הפקת דוח מלא ללקוח</h2>
   <div style="color:#5b6478;font-size:14px">עמוד פנימי. כל דוח עולה כסף ב-OpenRouter, אז מפיקים רק ללקוח שילם.</div>
-  <input id="key" type="password" placeholder="מפתח הדוחות (REPORT_KEY)" autocomplete="off">
+  <form id="kform" style="margin:0" onsubmit="event.preventDefault();try{localStorage.setItem('citedKey',$('key').value.trim());}catch(_){};$('ksaved').textContent='נשמר';">
+    <input name="username" autocomplete="username" value="admin@topanswerai.com" style="display:none" readonly>
+    <input id="key" name="password" type="password" placeholder="מפתח הדוחות (REPORT_KEY) · קליק ימני ← הצע סיסמה" autocomplete="new-password" minlength="20">
+    <div style="display:flex;gap:8px;align-items:center;font-size:13px;color:#5b6478"><button type="submit" style="width:auto;margin-top:6px">שמור מפתח</button> <button type="button" id="kcopy" style="width:auto;margin-top:6px;background:#fff;color:#3b5bfd;border:1px solid #c7d2fe">העתק</button> <span id="ksaved"></span></div>
+  </form>
   <input id="biz" placeholder="שם העסק">
   <input id="domain" placeholder="כתובת האתר" dir="ltr">
   <input id="area" placeholder="אזור (לא חובה)">
@@ -53,7 +57,8 @@
 <script>
 const API="https://cited-engine.555666r0.workers.dev/api/report";
 const $=(i)=>document.getElementById(i), log=(t)=>{$('log').textContent+=t+"\n";};
-try{$('key').value=localStorage.getItem('citedKey')||'';}catch(_){}
+try{$('key').value=localStorage.getItem('citedKey')||'';if($('key').value)$('key').autocomplete='current-password';}catch(_){}
+$('kcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('key').value.trim());$('ksaved').textContent='הועתק';}catch(_){$('ksaved').textContent='לא הועתק';}};
 async function step(body){
   const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","X-Report-Key":$('key').value.trim()},body:JSON.stringify(body)});
   const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||("HTTP "+r.status)); return d;
