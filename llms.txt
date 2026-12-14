@@ -15,7 +15,8 @@
   Profile description, pages to add); a prioritized action plan.
 - Monthly monitoring (paid): the full report every month on the same questions, with what changed.
 - AI website assistant (paid, monthly): a chat on the business website that answers visitors 24/7
-  only from facts the business provided, and routes bookings to the business.
+  only from facts the business provided, and routes bookings to the business. Free 14-day trial,
+  self-serve in two minutes: https://mycapitalcalc.com/assistant.html
 - Free Google review request tool: ready WhatsApp/SMS/email message and a printable QR card:
   https://mycapitalcalc.com/reviews.html
 

@@ -876,12 +876,13 @@ const DEMO_BOT = {
 };
 async function botsTable(d) {
   await d.prepare(`CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), business TEXT, facts TEXT, contact TEXT, active INTEGER DEFAULT 1)`).run();
+  for (const col of ["trial_until TEXT", "email TEXT"]) { try { await d.prepare(`ALTER TABLE bots ADD COLUMN ${col}`).run(); } catch (_) {} }   // added later; ignore if present
 }
 async function getBot(env, id) {
   if (id === "demo") return DEMO_BOT;
   const d = await db(env); if (!d) return null;
   await botsTable(d);
-  return await d.prepare("SELECT * FROM bots WHERE id = ? AND active = 1").bind(id).first();
+  return await d.prepare("SELECT * FROM bots WHERE id = ? AND active = 1 AND (trial_until IS NULL OR trial_until > datetime('now'))").bind(id).first();
 }
 async function assist(env, bot, messages) {
   const turns = (Array.isArray(messages) ? messages : []).slice(-10)
@@ -1089,9 +1090,25 @@ export default {
       if (await overLimit(request, { ...env, DAILY_LIMIT: env.ASSIST_DAILY_LIMIT || 40 }, "assist")) return out({ reply: "הגעתם למספר השאלות היומי. אפשר ליצור קשר ישירות עם העסק." });
       let b; try { b = await request.json(); } catch (_) { return out({ error: "bad request" }, 400); }
       const bot = await getBot(env, String(b.bot || "").replace(/[^a-z0-9]/g, "").slice(0, 16)).catch(() => null);
-      if (!bot) return out({ error: "העוזר לא נמצא." }, 404);
+      if (!bot) return out({ reply: "העוזר לא פעיל כרגע. אפשר ליצור קשר ישירות עם העסק." });
       try { return out({ reply: await assist(env, bot, b.messages) }); }
       catch (_) { return out({ reply: `מצטער, אני לא זמין כרגע. אפשר ליצור קשר: ${bot.contact || "דרך פרטי הקשר באתר"}` }); }
+    }
+    if (url.pathname === "/api/bot_trial" && request.method === "POST") {   // self-serve: free 14-day assistant
+      if (await overLimit(request, { ...env, DAILY_LIMIT: 2 }, "bottrial")) return json({ error: "אפשר ליצור עד 2 עוזרים ביום. נסו שוב מחר." }, env, 429);
+      let b; try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
+      const business = String(b.business || "").trim().slice(0, 80), contact = String(b.contact || "").trim().slice(0, 200);
+      const facts = String(b.facts || "").trim().slice(0, 6000), email = String(b.email || "").trim().slice(0, 120);
+      if (!business || !contact) return json({ error: "חסרים שם העסק או דרך ליצירת קשר." }, env, 400);
+      if (facts.length < 80) return json({ error: "כתבו קצת יותר על העסק (לפחות 3–4 שורות): שעות, שירותים, מחירים, כתובת." }, env, 400);
+      if (!/@/.test(email)) return json({ error: "צריך מייל, כדי שנזכיר לכם לפני שהניסיון נגמר." }, env, 400);
+      const d = await db(env); if (!d) return json({ error: "השירות לא זמין כרגע." }, env, 503);
+      await botsTable(d);
+      const id = newId();
+      await d.prepare("INSERT INTO bots (id, business, facts, contact, email, trial_until) VALUES (?,?,?,?,?,datetime('now','+14 days'))").bind(id, business, facts, contact, email).run();
+      await d.prepare("INSERT INTO leads (email, business, plan, consent, source) VALUES (?,?,?,?,?)").bind(email, business, "assistant-trial", b.consent ? 1 : 0, "assistant").run().catch(() => {});
+      const job = notify(env, `🤖 עוזר AI חדש בניסיון: ${business}\n${email}`); if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+      return json({ ok: true, id, trial_days: 14, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
     }
     if (url.pathname === "/api/report" && request.method === "POST") {
       if (!env.REPORT_KEY || request.headers.get("X-Report-Key") !== env.REPORT_KEY) return json({ error: "unauthorized" }, env, 401);
@@ -1154,7 +1171,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v16", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v17", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>עוזר AI לאתר של העסק — 14 יום חינם | Cited</title>
+  <meta name="description" content="עוזר AI שעונה ללקוחות באתר שלכם 24/7, רק לפי המידע שאתם נותנים. מוכן בשתי דקות, שורת קוד אחת, 14 יום חינם.">
+  <link rel="canonical" href="https://mycapitalcalc.com/assistant.html">
+  <style>
+    :root{--bg:#f6f7fb;--ink:#0f172a;--muted:#5b6478;--line:#e4e7ef;--accent:#3b5bfd;--panel2:#f1f3f9;--good:#12a150}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Rubik,Arial,sans-serif;line-height:1.7}
+    .wrap{max-width:860px;margin:0 auto;padding:22px 18px 60px}
+    a{color:var(--accent)}
+    h1{font-size:32px;line-height:1.25;margin:12px 0 6px}
+    h2{font-size:20px;margin:0 0 8px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+    .muted{color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+    input,textarea{width:100%;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+    .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer;font-family:inherit;font-size:15px;text-decoration:none;display:inline-block}
+    .ghost{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;font-family:inherit}
+    pre{white-space:pre-wrap;word-break:break-all;background:#0f172a;color:#e2e8f0;border-radius:10px;padding:12px;font-size:13px;direction:ltr;text-align:left}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <a href="/">← Cited</a>
+  <h1>עוזר AI שעונה ללקוחות שלכם, גם כשאתם עסוקים</h1>
+  <p class="muted" style="font-size:17px">לקוח נכנס לאתר ב-11 בלילה ושואל כמה זה עולה, מתי פתוח, איפה חונים. העוזר עונה מיד, רק לפי המידע שאתם נותנים, ומפנה אליכם כשהלקוח רוצה תור.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#make">צרו עוזר, 14 יום חינם</a><button class="ghost" type="button" onclick="window.citedOpen&&window.citedOpen()">נסו קודם הדגמה</button></div>
+
+  <div class="card">
+    <div class="grid">
+      <div><b>לא ממציא</b><div class="muted">עונה רק מהמידע שלכם. מה שהוא לא יודע, הוא אומר שאין לו ומפנה אליכם.</div></div>
+      <div><b>מוכן בשתי דקות</b><div class="muted">כותבים מידע על העסק, מקבלים שורת קוד אחת, מדביקים באתר.</div></div>
+      <div><b>בכל אתר</b><div class="muted">וורדפרס, וויקס, אתר שבנה לכם מישהו. מתאים גם לטלפון.</div></div>
+      <div><b>עברית מלאה</b><div class="muted">כתוב מימין לשמאל ועונה בעברית טבעית.</div></div>
+    </div>
+  </div>
+
+  <div class="card" id="make">
+    <h2>צרו את העוזר שלכם</h2>
+    <div class="muted" style="font-size:14px">14 יום חינם, בלי כרטיס אשראי. אחר כך ₪199 לחודש, ורק אם תרצו להמשיך.</div>
+    <input id="business" placeholder="שם העסק" autocomplete="organization">
+    <input id="contact" placeholder="איך יוצרים קשר לתור (למשל: טלפון 04-1234567 או וואטסאפ)">
+    <textarea id="facts" rows="9" placeholder="מה העוזר צריך לדעת. למשל:
+שעות: א׳-ה׳ 8:00-19:00, ו׳ 8:00-13:00
+כתובת וחניה: ...
+שירותים: ...
+מחירים: ...
+מדיניות ביטול, משלוחים, אחריות: ..."></textarea>
+    <input id="email" type="email" placeholder="המייל שלכם (נזכיר לפני שהניסיון נגמר)" autocomplete="email">
+    <label style="display:block;margin-top:8px;font-size:13.5px;color:var(--muted)"><input type="checkbox" id="consent" style="width:auto;margin:0 0 0 6px">אפשר לשלוח לי עדכונים על Cited</label>
+    <button class="btn" id="go" style="margin-top:12px">צרו את העוזר</button>
+    <div id="err" style="color:#e5484d;margin-top:8px"></div>
+  </div>
+
+  <div class="card" id="done" style="display:none">
+    <h2>✓ העוזר מוכן</h2>
+    <div class="muted">נפתח עכשיו בפינת המסך, עם המידע שלכם. נסו לשאול אותו משהו.</div>
+    <h3 style="font-size:16px;margin:14px 0 4px">להדבקה באתר (לפני <code>&lt;/body&gt;</code>)</h3>
+    <pre id="embed"></pre>
+    <button class="ghost" id="copy">העתקת הקוד</button>
+    <h3 style="font-size:16px;margin:14px 0 4px">איפה מדביקים</h3>
+    <ul style="padding-right:18px;margin:0">
+      <li><b>וויקס:</b> הגדרות ← קוד מותאם אישית ← הוספת קוד ← בכל הדפים, בגוף העמוד, בסוף.</li>
+      <li><b>וורדפרס:</b> עם תוסף להוספת קוד לכותרת ולתחתית, בחלק של התחתית.</li>
+      <li><b>אתר אחר:</b> שלחו את הקוד למי שמנהל לכם את האתר.</li>
+    </ul>
+  </div>
+</div>
+<script>
+const API="https://cited-engine.555666r0.workers.dev";
+const $=(i)=>document.getElementById(i);
+function loadWidget(id,title,hidden){const s=document.createElement('script');s.src=API+'/widget.js';s.setAttribute('data-bot',id);if(title)s.setAttribute('data-title',title);if(hidden)s.setAttribute('data-hidden','');s.defer=true;document.body.appendChild(s);return s;}
+loadWidget('demo','עוזר לדוגמה · מרפאה בדיונית',true);
+$('go').onclick=async()=>{
+  $('err').textContent=''; $('go').disabled=true;
+  try{
+    const r=await fetch(API+'/api/bot_trial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business:$('business').value,contact:$('contact').value,facts:$('facts').value,email:$('email').value,consent:$('consent').checked})});
+    const d=await r.json(); if(!r.ok||d.error)throw new Error(d.error||'לא הצלחנו ליצור את העוזר.');
+    $('embed').textContent=d.embed; $('done').style.display='block';
+    $('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(d.embed).then(()=>{$('copy').textContent='הועתק ✓'});
+    document.querySelectorAll('script[data-bot]').forEach(x=>x.remove()); document.querySelectorAll('body > div[style*="position:fixed"]').forEach(x=>x.remove());
+    const s=loadWidget(d.id,$('business').value.trim()); s.onload=()=>window.citedOpen&&window.citedOpen();
+    $('done').scrollIntoView({behavior:'smooth'});
+  }catch(e){$('err').textContent=e.message;}
+  $('go').disabled=false;
+};
+</script>
+<!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "ed230a1bbb7c425882192c24ee5f7978"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
