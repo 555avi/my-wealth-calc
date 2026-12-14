@@ -214,8 +214,8 @@ function toggleChat(){const c=document.getElementById('chat'),o=c.style.display=
     document.getElementById('chatChips').innerHTML=chips.map(t=>`<button type="button">${t}</button>`).join('');
     document.querySelectorAll('#chatChips button').forEach(b=>b.onclick=()=>{document.getElementById('chatI').value=b.textContent;document.getElementById('chatF').requestSubmit();});}
   if(!o)document.getElementById('chatI').focus();}
-function addMsg(who,t){const L=document.getElementById('chatLs'),d=document.createElement('div');d.className='m '+(who==='u'?'u':'a');d.textContent=t;
-  if(who==='a'&&t.length>160){const c=document.createElement('button');c.type='button';c.className='copy';c.style.cssText='display:block;margin-top:6px';c.textContent='העתקה';c.onclick=()=>{navigator.clipboard.writeText(t);c.textContent='הועתק ✓';};d.appendChild(c);}
+function addMsg(who,t){const L=document.getElementById('chatLs'),d=document.createElement('div');d.className='m '+(who==='u'?'u':'a');d.innerHTML=esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*/gm,'');
+  if(who==='a'&&t.length>160){const c=document.createElement('button');c.type='button';c.className='copy';c.style.cssText='display:block;margin-top:6px';c.textContent='העתקה';c.onclick=()=>{navigator.clipboard.writeText(t.replace(/\*\*/g,''));c.textContent='הועתק ✓';};d.appendChild(c);}
   L.appendChild(d);L.scrollTop=L.scrollHeight;return d;}
 document.getElementById('chatBtn').onclick=toggleChat;
 if(window.__R)document.getElementById('chatBtn').hidden=!!window.__R.brand;
