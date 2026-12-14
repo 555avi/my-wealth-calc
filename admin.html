@@ -60,6 +60,8 @@
 <script>
 const API="https://cited-engine.555666r0.workers.dev/api/report";
 const $=(i)=>document.getElementById(i), log=(t)=>{$('log').textContent+=t+"\n";};
+const QP=new URLSearchParams(location.search);
+for(const [q,id] of [["biz","biz"],["domain","domain"],["area","area"],["email","cemail"],["phone","cphone"]]) if(QP.get(q)) $(id).value=QP.get(q);
 try{$('key').value=localStorage.getItem('citedKey')||'';if($('key').value)$('key').autocomplete='current-password';}catch(_){}
 $('kcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('key').value.trim());$('ksaved').textContent='הועתק';}catch(_){$('ksaved').textContent='לא הועתק';}};
 async function step(body){
@@ -83,6 +85,7 @@ $('go').onclick=async()=>{
     log("3/3 · מנתחים וכותבים תוכן מוכן…");
     const f=await step({step:"finish",id:s.id});
     const link="https://topanswerai.com/report.html?id="+f.id;
+    if(QP.get("order")){try{await step({step:"order_set",id:QP.get("order"),report_id:f.id});log("הדוח צורף להזמנה "+QP.get("order")+". חזרו לפאנל ← הזמנות ← \"שלח דוח בוואטסאפ\".");}catch(e){log("לא הצלחתי לצרף להזמנה: "+e.message);}}
     log(`מוכן! ציון ${f.score}%${f.kit?"":" (בלי תוכן מוכן — כתיבת התוכן נכשלה)"}\n${link}`);
     if($('mon').checked){await step({step:"monitor_add",business:$('biz').value,domain:$('domain').value,area:$('area').value,email:$('email').value.trim()||$('cemail').value.trim(),last_report:f.id});log("נוסף למעקב חודשי. הדוח הבא ייווצר לבד בעוד 30 יום.");}
     window.open(link,"_blank");

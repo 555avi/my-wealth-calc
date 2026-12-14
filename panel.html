@@ -57,15 +57,33 @@
   <div id="app" hidden>
     <nav id="tabs">
       <button data-t="ov" class="on">סקירה</button>
+      <button data-t="ord">הזמנות <span id="ordN" class="tag" hidden></span></button>
       <button data-t="find">חיפוש לקוח</button>
       <button data-t="cust">לקוחות</button>
       <button data-t="pay">כספים</button>
       <button data-t="bots">עוזרים</button>
       <button data-t="leads">לידים</button>
+      <button data-t="set">הגדרות</button>
     </nav>
 
     <section id="t-ov"></section>
 
+    <section id="t-ord" hidden><div id="ordout"></div></section>
+    <section id="t-set" hidden>
+      <div class="box">
+        <h3 style="margin-top:0">פרטי העוסק (מופיעים בתנאי השירות ובהצהרת הנגישות)</h3>
+        <div class="mut">חובה לפי חוק הגנת הצרכן במכירה מרחוק. ממלאים אחרי פתיחת העוסק.</div>
+        <form id="setf" class="grid2" onsubmit="event.preventDefault();saveSet();" style="margin-top:8px">
+          <input name="seller_name" placeholder="שם העוסק">
+          <input name="seller_id" placeholder="מספר עוסק / ת״ז" dir="ltr">
+          <input name="seller_address" placeholder="כתובת">
+          <input name="seller_email" placeholder="מייל לפניות" dir="ltr">
+          <input name="seller_phone" placeholder="טלפון / וואטסאפ" dir="ltr">
+          <textarea name="pay_text" rows="3" placeholder="הוראות תשלום שנשלחות ללקוח בוואטסאפ (למשל: קישור לתשלום ב-Bit / PayBox / מספר חשבון)" style="grid-column:1/-1"></textarea>
+          <button>שמירה</button>
+        </form>
+      </div>
+    </section>
     <section id="t-find" hidden>
       <form class="row" onsubmit="event.preventDefault();find();">
         <input id="q" placeholder="מייל, טלפון, שם עסק, אתר או מזהה דוח" style="flex:1;min-width:220px">
@@ -146,17 +164,19 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.datase
 function show(t){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   document.querySelectorAll('section[id^="t-"]').forEach(s=>s.hidden=s.id!=="t-"+t);
-  ({ov:loadOv,cust:loadCust,pay:loadPay,bots:loadBots,leads:loadLeads,find:()=>$('q').focus()})[t]();
+  ({ord:loadOrd,set:loadSet,ov:loadOv,cust:loadCust,pay:loadPay,bots:loadBots,leads:loadLeads,find:()=>$('q').focus()})[t]();
 }
 async function loadOv(){
   const el=$('t-ov'); el.innerHTML='<div class="mut">טוען…</div>';
   try{const o=await api({step:"admin_overview"});
     const rev=(a)=>a.length?a.map(x=>money(x.total,x.currency)).join(" + "):"₪0";
+    const n=$('ordN'); n.hidden=!o.orders_open; n.textContent=o.orders_open;
     el.innerHTML=`<div class="cards">
       <div class="card"><div class="n">${rev(o.revenue.month)}</div><div class="l">הכנסות החודש</div></div>
       <div class="card"><div class="n">$${Number(o.spend_usd.month).toFixed(2)}</div><div class="l">עלות AI החודש (OpenRouter)</div></div>
       <div class="card"><div class="n">${rev(o.revenue.all)}</div><div class="l">הכנסות מההתחלה</div></div>
       <div class="card"><div class="n">${o.reports.d30}</div><div class="l">דוחות מלאים ב-30 יום (סה״כ ${o.reports.all})</div></div>
+      <div class="card" style="cursor:pointer" onclick="show('ord')"><div class="n" style="color:${o.orders_open?'var(--bad)':'inherit'}">${o.orders_open}</div><div class="l">הזמנות פתוחות לטיפול</div></div>
       <div class="card"><div class="n">${o.monitors_active}</div><div class="l">במעקב חודשי פעיל</div></div>
       <div class="card"><div class="n">${o.bots.active}</div><div class="l">עוזרי AI פעילים (${o.bots.trial} בניסיון)</div></div>
       <div class="card"><div class="n">${o.checks.today} / ${o.checks.d7} / ${o.checks.d30}</div><div class="l">בדיקות חינם: היום / 7 / 30 יום</div></div>
@@ -247,6 +267,41 @@ async function loadLeads(){
     <div class="box"><h3 style="margin-top:0">פניות שהעוזרים אספו אצל הלקוחות</h3>${table([["תאריך",x=>day(x.ts)],["אצל",x=>esc(x.business)],["שם",x=>esc(x.name)],["טלפון",x=>esc(x.phone)],["פרטים",x=>esc(x.note)]],r.bot_leads)}</div>`;
   }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
 }
+const OST={new:["חדשה","var(--bad)"],awaiting_payment:["ממתינה לתשלום","#b26a00"],paid:["שולם · להפיק","var(--b)"],delivered:["נמסר","var(--ok)"],cancelled:["בוטלה","var(--mut)"],refunded:["הוחזר כסף","var(--mut)"]};
+let ORDERS={}, PAYTEXT="", CATG={};
+async function loadOrd(){
+  const el=$('ordout'); el.innerHTML='<div class="mut">טוען…</div>';
+  try{const [r,st]=await Promise.all([api({step:"order_list"}),api({step:"settings_get"})]); PAYTEXT=st.settings.pay_text||""; const CAT=r.catalog||{}; CATG=CAT;
+    ORDERS=Object.fromEntries((r.orders||[]).map(o=>[o.id,o]));
+    const next=(o)=>{const a=[];
+      if(o.status==="new"||o.status==="awaiting_payment") a.push(`<a href="#" onclick="askPay('${o.id}');return false">${o.status==="new"?"שלח בקשת תשלום":"שלח שוב"} בוואטסאפ</a>`,`<a href="#" onclick="markPaid('${o.id}');return false">שולם ✓</a>`);
+      if(o.status==="paid"&&["report","bundle","monitor","done_for_you"].includes(o.product)&&!o.report_id) a.push(`<a href="${genLink(o)}" target="_blank">הפק דוח ←</a>`);
+      if(o.report_id) a.push(`<a href="#" onclick="sendReport('${o.id}');return false">שלח דוח בוואטסאפ</a>`,`<a href="${reportUrl(o.report_id)}" target="_blank" rel="noopener">פתח דוח</a>`);
+      if(o.status==="paid"&&o.report_id) a.push(`<a href="#" onclick="setOrd('${o.id}','delivered');return false">סמן נמסר</a>`);
+      if(!["cancelled","refunded","delivered"].includes(o.status)) a.push(`<a href="#" onclick="if(confirm('לבטל את ההזמנה?'))setOrd('${o.id}','cancelled');return false" style="color:var(--mut)">בטל</a>`);
+      if(o.status==="paid"||o.status==="delivered") a.push(`<a href="#" onclick="if(confirm('לסמן שהכסף הוחזר ללקוח? זכור לבטל גם את התשלום בלשונית כספים.'))setOrd('${o.id}','refunded');return false" style="color:var(--mut)">הוחזר כסף</a>`);
+      return a.join(" · ");};
+    el.innerHTML=`<div class="box">${table([["מס׳",o=>`<b dir="ltr">${esc(o.id)}</b><br><span class="mut">${day(o.ts)}</span>`],["מוצר",o=>esc((CAT[o.product]||{}).name||o.product)+"<br>"+money(o.price,"ILS")],
+      ["עסק",o=>esc(o.business)+(o.domain?`<br><span class="mut" dir="ltr">${esc(o.domain)}</span>`:"")+(o.note?`<br><span class="mut">${esc(o.note)}</span>`:"")],
+      ["לקוח",o=>esc(o.name)+"<br>"+`<a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>`+(o.email?"<br>"+esc(o.email):"")],
+      ["מצב",o=>`<b style="color:${(OST[o.status]||[])[1]}">${(OST[o.status]||[o.status])[0]}</b>`],["הצעד הבא",next]],r.orders)}</div>
+      ${PAYTEXT?"":'<div class="box" style="border-color:#f5c26b">לפני ששולחים בקשת תשלום: מלא בלשונית <a href="#" onclick="show(\'set\');return false">הגדרות</a> את הוראות התשלום.</div>'}`;
+  }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+function genLink(o){const q=new URLSearchParams({biz:o.business||"",domain:o.domain||"",area:o.area||"",email:o.email||"",phone:o.phone||"",order:o.id});return "/admin.html?"+q.toString();}
+async function setOrd(id,status,extra){try{await api({step:"order_set",id,status,...(extra||{})});loadOrd();}catch(e){msg(e.message,true);}}
+function askPay(id){const o=ORDERS[id]; if(!PAYTEXT){show('set');msg("קודם ממלאים הוראות תשלום",true);return;}
+  const t=`שלום ${o.name}, תודה על ההזמנה ב-TopAnswer!\nמספר הזמנה: ${o.id}\n${(CATG[o.product]||{}).name||""} ל-${o.business}: ₪${o.price}${(CATG[o.product]||{}).per?" "+CATG[o.product].per:""}\n\nלתשלום:\n${PAYTEXT}\n\nאחרי התשלום הדוח מוכן תוך 24 שעות. החזר מלא בתוך 14 יום אם לא תהיו מרוצים.\nתנאי השירות: topanswerai.com/terms.html`;
+  window.open(waLink(o.phone,t),"_blank"); if(o.status==="new") setOrd(id,"awaiting_payment");}
+async function markPaid(id){const o=ORDERS[id]; const m=prompt(`כמה שולם ובאיזה אמצעי? (ברירת מחדל ₪${o.price})\nאמצעי תשלום:`,"ביט"); if(m===null)return;
+  const rc=prompt("מספר קבלה או קישור לקבלה (אפשר להשלים אחר כך בלשונית כספים):",""); if(rc===null)return;
+  await setOrd(id,"paid",{method:m,receipt:rc});
+  if(o.product==="assistant"&&o.bot_id){const d=new Date();d.setDate(d.getDate()+31);try{await api({step:"bot_set",id:o.bot_id,active:true,paid_until:d.toISOString().slice(0,10)});await setOrd(id,"delivered");msg("שולם. העוזר הוארך ל-31 יום, והתשלום נוסף ללשונית כספים");return;}catch(e){msg("שולם, אבל הארכת העוזר נכשלה: "+e.message,true);return;}}
+  msg("נרשם כשולם, והתשלום נוסף ללשונית כספים");}
+function sendReport(id){const o=ORDERS[id]; const t=`שלום ${o.name}, הדוח המלא של ${o.business} מוכן:\n${reportUrl(o.report_id)}\n\nבדוח: הציון בכל מנוע, אילו שאלות מפספסות אתכם, מי המתחרים שה-AI מעדיף, ותוכן מוכן להדבקה. שאלות? פשוט עונים להודעה הזו.`;
+  window.open(waLink(o.phone,t),"_blank"); if(o.status==="paid") setOrd(id,"delivered");}
+async function loadSet(){try{const r=await api({step:"settings_get"});for(const [k,v] of Object.entries(r.settings)){const e=$('setf').elements[k];if(e)e.value=v||"";}}catch(e){msg(e.message,true);}}
+async function saveSet(){try{await api({step:"settings_set",...Object.fromEntries(new FormData($('setf')).entries())});msg("נשמר");}catch(e){msg(e.message,true);}}
 try{const k=localStorage.getItem('citedKey');if(k){$('key').value=k;saveKey();}}catch(_){}
 </script>
 </body>

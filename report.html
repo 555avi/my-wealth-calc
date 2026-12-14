@@ -64,7 +64,7 @@ const DEMO={demo:true,business:"מרפאת שיניים לדוגמה",category:"
   outreach:[{site:"אתר-דירוגים.co.il",action:"לפתוח פרופיל עסק מלא ולבקש ביקורות ממטופלים קבועים."}]},
  answers:[{engine:"ChatGPT",question:"רופא שיניים מומלץ בחיפה",mentioned:false,text:"(דוגמה) כמה מרפאות מומלצות בחיפה הן מרפאה א׳ ומרפאה ב׳..."},{engine:"Perplexity",question:"רופא שיניים מומלץ בחיפה",mentioned:true,position:2,sentiment:"positive",quote:"(דוגמה) מרפאת שיניים לדוגמה ידועה ביחס אישי.",text:"(דוגמה) 1. מרפאה א׳ 2. מרפאת שיניים לדוגמה, ידועה ביחס אישי."}]};
 
-function render(r){
+function render(r){window.__R=r;
   if(!r.demo&&r.id){try{const l=JSON.parse(localStorage.getItem('citedReports')||'[]').filter(x=>x.id!==r.id);l.unshift({id:r.id,b:r.business,t:Date.now()});localStorage.setItem('citedReports',JSON.stringify(l.slice(0,20)));}catch(_){}}
   if(r.brand){   // agency white-label: their name, logo and color; no TopAnswer branding
     const b=r.brand; document.title='דוח נראוּת AI — '+b.name; document.getElementById('home').style.display='none';
@@ -118,8 +118,27 @@ function render(r){
   <div class="card"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
   <div class="card"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
   ${r.brand||r.demo?'':shareHtml(r)}
+  ${r.brand||r.changes||r.prev_id?'':nextHtml(r)}
   <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. ${r.brand?'':'<a href="/method.html">איך אנחנו מודדים</a>'}</div>`;
 }
+// Next step after the one-time report: keep the gains (monthly) or add the assistant (bundle).
+function nextHtml(r){
+  const plan=(p,t,price,sub,feat)=>`<label style="flex:1 1 220px;border:1px solid ${feat?'var(--accent)':'#e4e7ef'};border-radius:12px;padding:12px;cursor:pointer;display:block"><input type="radio" name="product" value="${p}" ${feat?'checked':''} style="min-height:0"> <b>${t}</b> · ${price}<div class="muted" style="font-size:13px;margin-top:4px">${sub}</div></label>`;
+  const form=r.demo?`<a class="btn" href="/#plans">למסלולים ←</a>`:`<form id="nextf" style="display:grid;gap:8px;margin-top:10px">
+      <div class="row" style="gap:8px">${plan('monitor','מעקב חודשי','₪249 לחודש','דוח חדש כל 30 יום עם "מה השתנה", התראה כשמתחרה עוקף, ותוכן חדש לשאלות שעוד מפספסות.',false)}${plan('bundle','חבילת צמיחה','₪399 לחודש','המעקב החודשי + עוזר AI שעונה ללקוחות באתר 24/7 ואוסף לידים. במקום ₪448.',true)}</div>
+      <div class="row" style="gap:8px"><input name="name" placeholder="השם שלך" required maxlength="60" style="flex:1 1 160px;font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"><input name="phone" type="tel" placeholder="טלפון לוואטסאפ" required dir="ltr" style="flex:1 1 160px;font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"></div>
+      <label class="muted" style="font-size:13px"><input type="checkbox" name="terms" style="min-height:0"> מסכים/ה ל<a href="/terms.html" target="_blank">תנאי השירות והביטול</a> · ביטול בכל חודש</label>
+      <button class="btn" style="border:none;cursor:pointer;font:inherit;font-weight:700">אני רוצה להמשיך · אין תשלום עכשיו</button><div id="nextmsg" class="muted"></div></form>`;
+  return `<div class="card noprint" style="border-color:#c7d2fe;background:linear-gradient(135deg,#eef2ff,#fff)"><h2>הצעד הבא: לא לאבד את מה שהשגתם</h2>
+    <div class="muted">מנועי ה-AI משתנים כל שבוע, וגם המתחרים. אחרי שתיישמו את התיקונים, המעקב החודשי מראה מה עבד, מי עוקף אתכם, ומה לכתוב עכשיו.</div>${form}</div>`;
+}
+document.addEventListener('submit',async(e)=>{if(e.target.id!=='nextf')return;e.preventDefault();const f=e.target,m=document.getElementById('nextmsg');
+  if(!f.terms.checked){m.textContent='צריך לאשר את התנאים.';return;}
+  const r=window.__R||{};
+  try{const x=await fetch("https://cited-engine.555666r0.workers.dev/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product:f.product.value,business:r.business||'',domain:r.domain||'',area:r.area||'',name:f.name.value,phone:f.phone.value,terms:true,note:'מהדוח '+(r.id||'')})});
+    const d=await x.json(); if(!x.ok||d.error)throw new Error(d.error||'');
+    f.innerHTML='✅ קיבלנו (הזמנה '+esc(d.id)+'). נחזור אליכם בוואטסאפ, בדרך כלל באותו יום.';}
+  catch(err){m.textContent=err.message||'משהו השתבש. נסו שוב.';}});
 // After purchase: one tap sends the report and the top steps to whoever manages the site.
 function shareHtml(r){
   const link=location.origin+'/report.html?id='+r.id;

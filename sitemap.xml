@@ -47,4 +47,6 @@
   <url><loc>https://topanswerai.com/method.html</loc><changefreq>monthly</changefreq></url>
   <url><loc>https://topanswerai.com/reviews.html</loc><changefreq>monthly</changefreq></url>
   <url><loc>https://topanswerai.com/assistant.html</loc><changefreq>monthly</changefreq></url>
+  <url><loc>https://topanswerai.com/terms.html</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://topanswerai.com/accessibility.html</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
 </urlset>
