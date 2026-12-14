@@ -46,7 +46,7 @@ const OR_MODELS = {
   claude: "anthropic/claude-haiku-5.5",
   gemini: "google/gemini-3.5-flash-lite",
   perplexity: "perplexity/sonar",
-  grok: "x-ai/grok-4.7",
+  grok: "x-ai/grok-4.20",   // grok-4.7 reasons at length: $0.33 per answer in the first real report (82% of its cost)
 };
 const OR_JUDGE_MODEL = "anthropic/claude-haiku-5.5";
 function viaOpenRouter(env, id) {
@@ -208,6 +208,7 @@ async function callOpenRouter(env, { model, input, jsonOut, web = false, withSou
   const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900, usage: { include: true } };
   if (jsonOut) body.response_format = { type: "json_object" };
   if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: Number(env.WEB_RESULTS || 3) }]; // web results are billed per result
+  if (model.startsWith("x-ai/")) body.reasoning = { enabled: false };   // a recommendation answer needs no long hidden reasoning
   for (let i = 0; i < 2; i++) {
     const r = await tFetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -237,8 +238,10 @@ async function ask(env, id, { input, web = false, jsonOut = false }) {
   // Free first: the judge and the question writer need no web search, so they run on the
   // Gemini free tier (no cost to us). Paid OpenRouter is only the fallback.
   if (jsonOut && env.GEMINI_API_KEY && env.FREE_JUDGE !== "0") {
-    try { return await callGemini(env, { model: env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL, input, web: false, jsonOut: true }); }
-    catch (e) { if (!env.OPENROUTER_API_KEY) throw e; }
+    for (let i = 0; i < 2; i++) {   // free tier is rate limited: wait and try once more before paying
+      try { return await callGemini(env, { model: env.GEMINI_JUDGE_MODEL || D.GEMINI_JUDGE_MODEL, input, web: false, jsonOut: true }); }
+      catch (e) { if (i === 0) { await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500)); continue; } if (!env.OPENROUTER_API_KEY) throw e; }
+    }
   }
   // One cheap, consistent judge for every engine when OpenRouter is available.
   if (jsonOut && env.OPENROUTER_API_KEY && env.OR_ENGINES !== "0") {
@@ -980,6 +983,7 @@ async function advanceOrder(env, id) {
 }
 async function addSpend(env, usd, what) {
   const v = Number(usd); if (!(v > 0)) return;
+  if (v > Number(env.COST_ALERT_USD || 0.08)) notify(env, `💸 קריאה יקרה ל-AI: $${v.toFixed(3)} · ${String(what || "").slice(0, 60)}. כדאי לבדוק את המודל.`).catch(() => {});
   try { const d = await db(env); if (!d) return; await adminTables(d); await d.prepare("INSERT INTO spend (what, usd) VALUES (?,?)").bind(String(what || "").slice(0, 80), v).run(); } catch (_) {}
 }
 const PRODUCTS = ["report", "report_basic", "install", "monitor", "assistant", "kit", "bundle", "done_for_you", "other"];
@@ -1657,7 +1661,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v29", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v30", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
