@@ -1061,7 +1061,9 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
 
-    if (url.pathname === "/api/selftest") {   // one tiny call per engine; shows errors, never keys
+    if (url.pathname === "/api/selftest") {
+      // Calls the paid engines: only for us (same key as reports), never for the public.
+      if (!env.REPORT_KEY || (request.headers.get("X-Report-Key") || url.searchParams.get("key")) !== env.REPORT_KEY) return json({ error: "unauthorized" }, env, 401);   // one tiny call per engine; shows errors, never keys
       const ids = liveEngineIds(env);
       const out = await Promise.all(ids.map(async (id) => {
         const t = Date.now();
@@ -1152,7 +1154,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v15", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v16", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

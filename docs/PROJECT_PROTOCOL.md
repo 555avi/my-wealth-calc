@@ -57,7 +57,7 @@ Cited בודק אם מנועי AI (ChatGPT, Claude, Gemini, Perplexity, Grok) מ
 | POST `/api/report` | עם כותרת X-Report-Key. שלבים: start, engine, finish, monitor_add, monitor_list, monitor_stop, tick | בתשלום |
 | GET `/widget.js`, POST `/api/assist` | עוזר AI לאתרים, פתוח לכל דומיין, 40 שאלות ליום לכל מבקר | ₪0 |
 | POST `/api/lead` | שמירת מייל (D1; מייל יוצא רק כשיחובר Brevo) | ₪0 |
-| GET `/api/health`, `/api/selftest` | מצב המערכת (בלי מפתחות) | selftest קורא למנועים |
+| GET `/api/health`, `/api/selftest` | מצב המערכת (בלי מפתחות). selftest דורש REPORT_KEY | selftest קורא למנועים בתשלום |
 
 ### סודות ומשתנים (ב-Cloudflare, לא בקוד)
 - `OPENROUTER_API_KEY` — קיים. 5 המנועים בדוח בתשלום. **היתרה אפס, צריך $10.**
@@ -92,7 +92,7 @@ Cited בודק אם מנועי AI (ChatGPT, Claude, Gemini, Perplexity, Grok) מ
 - שאר הקוד נכתב בפרויקט. שירותים: Cloudflare (Workers, D1, Analytics — חינם), OpenRouter (בתשלום לפי שימוש), Gemini API (free tier), GitHub Pages (חינם).
 
 ## 5. איך בודקים
-- מצב: https://cited-engine.555666r0.workers.dev/api/health (גרסה נוכחית: v15).
+- מצב: https://cited-engine.555666r0.workers.dev/api/health (גרסה נוכחית: v16).
 - בדיקות מקומיות: סקריפטים עם fetch מדומה ו-D1 ב-SQLite (ראו היסטוריית העבודה). כל שינוי נבדק
   מקומית, ואז חי דרך /api/health ובדיקה אמיתית.
 - דוח ראשון אמיתי: אחרי $10 ו-REPORT_KEY, להפיק ב-admin.html על mycapitalcalc.com ולמדוד עלות.
@@ -118,6 +118,7 @@ Cited בודק אם מנועי AI (ChatGPT, Claude, Gemini, Perplexity, Grok) מ
 | 14.12 | עוזר AI לאתר (widget + /api/assist), עונה רק מעובדות, נבנה גם מדוח | הצורך מהמחקר: לידים אחרי שעות; טכנולוגיה אמיתית ולא הבטחה |
 | 14.12 | כלי ביקורות חינמי (reviews.html) | ביקורות קשורות להמלצות AI; מגנט תנועה חינמי |
 | 14.12 | חבילת צמיחה ₪399 ו"שלב 2" עם מסלול לקוח ברור | להעלות שווי לקוח ולהבהיר את הסולם |
+| 14.12 | /api/selftest נעול ב-REPORT_KEY; נבדק שרק Cited משתמש ב-OpenRouter (קוד כל 7 הפרויקטים) | אחרי טעינת $10: אף אחד מבחוץ לא יוכל לבזבז את הכסף |
 | 14.12 | הכפתור "שלחו למנהל האתר" הוסר מהבדיקה החינמית ועבר לדוח בתשלום (לא בדוח ממותג ולא בדוח לדוגמה) | בחינם הלקוח צריך לרצות את הדוח; אחרי הרכישה העברה למנהל האתר עוזרת ליישם |
 
 ## 7. מה מחכה למייסד
