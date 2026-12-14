@@ -993,8 +993,8 @@ const CATALOG = {
   report: { name: "דוח נראוּת מלא", price: 690, per: "" },
   report_basic: { name: "דוח בסיסי (בלי בדיקת אתר)", price: 129, per: "" },
   install: { name: "מתקינים בשבילכם את התיקונים", price: 590, per: "" },
-  monitor: { name: "מעקב חודשי", price: 249, per: "לחודש" },
-  bundle: { name: "חבילת צמיחה (מעקב + עוזר)", price: 399, per: "לחודש" },
+  monitor: { name: "מעקב חודשי", price: 349, per: "לחודש" },
+  bundle: { name: "חבילת צמיחה (מעקב + עוזר)", price: 499, per: "לחודש" },
   done_for_you: { name: "עושים בשבילכם", price: 1490, per: "לחודש" },
   assistant: { name: "עוזר AI לאתר", price: 199, per: "לחודש" },
 };
