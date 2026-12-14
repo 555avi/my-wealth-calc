@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ההזמנה שלך — TopAnswer</title>
+  <style>
+    :root{--bg:#f6f7fb;--ink:#0f172a;--muted:#5b6478;--line:#e4e7ef;--accent:#3b5bfd}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Rubik,Arial,sans-serif;line-height:1.75}
+    .wrap{max-width:760px;margin:0 auto;padding:28px 20px 50px}
+    a{color:var(--accent)}
+    h1{font-size:30px;margin:10px 0 6px}
+    h2{font-size:19px;margin:28px 0 6px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:16px}
+    .muted{color:var(--muted)}
+    li{margin-bottom:6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a href="/">TopAnswer</a>
+    <h1 id="h">ההזמנה שלך</h1>
+    <div id="sub" class="muted"></div>
+    <div class="card" id="box">טוען…</div>
+    <div class="card muted" style="font-size:14px">שמרו את הקישור לעמוד הזה. הוא פרטי: רק מי שיש לו את הקישור רואה את ההזמנה. שאלות? כתבו לנו עם מספר ההזמנה. <a href="/terms.html">תנאי השירות והביטול</a></div>
+  </div>
+<script>
+const q0=new URLSearchParams(location.search);
+// After paying, the payment page sends the customer back here (no parameters): show their last order from this browser.
+let mine=[];try{mine=JSON.parse(localStorage.getItem('taOrders')||'[]')}catch(_){}
+if(q0.get('o')&&q0.get('k')){try{mine=[{o:q0.get('o'),k:q0.get('k'),t:Date.now()}].concat(mine.filter(x=>x.o!==q0.get('o'))).slice(0,10);localStorage.setItem('taOrders',JSON.stringify(mine));}catch(_){}}
+else if(mine[0]) history.replaceState(null,'','?o='+encodeURIComponent(mine[0].o)+'&k='+encodeURIComponent(mine[0].k));
+const q=new URLSearchParams(location.search), API="https://cited-engine.555666r0.workers.dev/api/order_status?o="+encodeURIComponent(q.get('o')||'')+"&k="+encodeURIComponent(q.get('k')||'');
+const esc=(s)=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let timer=null;
+async function load(){
+  try{const r=await fetch(API,{cache:"no-store"}); const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||'');
+    document.getElementById('h').textContent=d.product+' · '+d.business;
+    document.getElementById('sub').innerHTML='מספר הזמנה: <b dir="ltr">'+esc(d.id)+'</b> · ₪'+Number(d.price).toLocaleString('he-IL')+(d.per?' '+esc(d.per):'');
+    const box=document.getElementById('box'); let wait=0;
+    if(d.status==="new"||d.status==="awaiting_payment"){
+      box.innerHTML='<b>שלב 1 מתוך 2: תשלום</b>'+(d.pay_url?`<p>התשלום מאובטח אצל חברת הסליקה, ובסיומו תקבלו קבלה למייל. הדוח יתחיל להיווצר מיד כשהתשלום יאושר.</p><a href="${esc(d.pay_url)}" style="display:inline-block;background:#3b5bfd;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none">לתשלום מאובטח ←</a>`:(d.pay_text?`<p style="white-space:pre-wrap">${esc(d.pay_text)}</p>`:'<p>נחזור אליכם בוואטסאפ עם קישור לתשלום, בדרך כלל באותו יום (לא בשבת ובחג).</p>'));
+      wait=20000;
+    } else if(d.status==="paid"){
+      if(d.failed) box.innerHTML='<b>התשלום התקבל ✓</b><p>הפקת הדוח נתקלה בתקלה, וכבר קיבלנו התראה. נשלים אותו בהקדם ונעדכן אתכם.</p>';
+      else if(d.auto){const p=d.progress||{done:0,total:5}; const pct=Math.round(100*(p.done+1)/(p.total+2));
+        box.innerHTML=`<b>התשלום התקבל ✓ · מכינים את הדוח</b><p class="muted">שואלים את מנועי ה-AI את השאלות של הלקוחות שלכם (${p.done} מתוך ${p.total} מנועים). זה לוקח כמה דקות. אפשר להשאיר את העמוד פתוח, או לחזור אליו מאוחר יותר.</p><div style="height:10px;background:#eef2ff;border-radius:9px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:#3b5bfd"></i></div>`; wait=6000;}
+      else box.innerHTML='<b>התשלום התקבל ✓</b><p>נחזור אליכם בוואטסאפ לתחילת העבודה, בדרך כלל באותו יום.</p>';
+    } else if(d.status==="delivered"){
+      box.innerHTML=d.report_id?`<b>הדוח מוכן 🎉</b><p>הקישור לדוח פרטי. שמרו אותו, הוא זמין שנתיים.</p><a href="/report.html?id=${esc(d.report_id)}" style="display:inline-block;background:#3b5bfd;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none">לדוח המלא ←</a>`:'<b>השירות פעיל ✓</b>';
+    } else box.innerHTML='<b>ההזמנה '+(d.status==="refunded"?'בוטלה והכסף הוחזר':'בוטלה')+'.</b>';
+    clearTimeout(timer); if(wait) timer=setTimeout(load,wait);
+  }catch(e){document.getElementById('box').textContent=e.message||'לא הצלחנו לטעון. נסו לרענן.';}
+}
+load();
+</script>
+</body>
+</html>

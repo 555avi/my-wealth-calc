@@ -23,5 +23,5 @@
     "OPENROUTER_ENGINE_MODEL": "meta-llama/llama-3.1-8b-instruct"
   },
   // Monthly monitoring: every 10 minutes one step of one report (does nothing when no report is due).
-  "triggers": { "crons": ["*/10 * * * *"] }
+  "triggers": { "crons": ["*/3 * * * *"] }
 }

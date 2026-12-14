@@ -800,6 +800,11 @@ async function tick(env) {
   if (!env.REPORT_KEY || !env.OPENROUTER_API_KEY || env.MONITOR_ON === "0") return "off";
   const d = await db(env); if (!d) return "no db";
   await monitorsTable(d);
+  try {
+    await adminTables(d); await orderCols(d);
+    const po = await d.prepare("SELECT id FROM orders WHERE status = 'paid' AND report_id IS NULL AND fails < 3 ORDER BY ts LIMIT 1").first();
+    if (po) { const r = await advanceOrder(env, po.id); if (r !== "manual" && r !== "busy") return "order " + po.id + " " + r; }
+  } catch (_) {}
   const m = await d.prepare("SELECT * FROM monitors WHERE active = 1 AND job_id IS NOT NULL LIMIT 1").first();
   if (m) {
     try {
@@ -854,6 +859,56 @@ async function adminTables(d) {
     d.prepare(`CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)`),
     d.prepare(`CREATE TABLE IF NOT EXISTS spend (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')), day TEXT DEFAULT (date('now')), what TEXT, usd REAL)`),
   ]);
+}
+let orderColsReady = false;
+async function orderCols(d) {
+  if (orderColsReady) return;
+  for (const col of ["okey TEXT", "job_id TEXT", "busy_until TEXT", "fails INTEGER DEFAULT 0", "marketing INTEGER DEFAULT 0", "seller TEXT"]) { try { await d.prepare(`ALTER TABLE orders ADD COLUMN ${col}`).run(); } catch (_) {} }
+  orderColsReady = true;
+}
+// Paid orders produce their report by themselves: one step per call, from the cron or from the
+// customer's status page (each request has its own outside-call budget). A short lock stops two
+// callers from running the same step twice.
+const AUTO_REPORT = ["report", "monitor", "bundle", "done_for_you"];
+async function advanceOrder(env, id) {
+  if (!env.OPENROUTER_API_KEY) return "off";
+  const d = await db(env); await adminTables(d); await orderCols(d); await monitorsTable(d);
+  const lock = await d.prepare("UPDATE orders SET busy_until = datetime('now','+100 seconds') WHERE id = ? AND status = 'paid' AND report_id IS NULL AND fails < 3 AND (busy_until IS NULL OR busy_until < datetime('now'))").bind(id).run();
+  if (!lock.meta || !lock.meta.changes) return "busy";
+  const o = await d.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first();
+  const unlock = () => d.prepare("UPDATE orders SET busy_until = NULL WHERE id = ?").bind(id).run();
+  try {
+    if (!AUTO_REPORT.includes(o.product)) { await unlock(); return "manual"; }
+    if (!o.job_id) {
+      const s = await reportStep(env, { step: "start", business: o.business, domain: o.domain, area: o.area, email: o.email, phone: o.phone });
+      await d.prepare("UPDATE orders SET job_id = ?, busy_until = NULL WHERE id = ?").bind(s.id, id).run();
+      return "started";
+    }
+    const row = await d.prepare("SELECT state FROM report_jobs WHERE id = ?").bind(o.job_id).first();
+    const st = row ? JSON.parse(row.state) : null;
+    if (!st) { await d.prepare("UPDATE orders SET job_id = NULL, busy_until = NULL, fails = fails + 1 WHERE id = ?").bind(id).run(); return "restart"; }
+    if (st.queue && st.queue.length) {
+      const eid = st.queue[0];
+      await reportStep(env, { step: "engine", id: o.job_id, engine: eid });
+      const st2 = JSON.parse((await d.prepare("SELECT state FROM report_jobs WHERE id = ?").bind(o.job_id).first()).state);
+      st2.queue = (st2.queue || []).filter((x) => x !== eid);
+      await d.prepare("UPDATE report_jobs SET state = ? WHERE id = ?").bind(JSON.stringify(st2), o.job_id).run();
+      await unlock(); return "engine " + eid;
+    }
+    const f = await reportStep(env, { step: "finish", id: o.job_id });
+    await d.prepare("UPDATE orders SET report_id = ?, status = 'delivered', busy_until = NULL, updated = datetime('now') WHERE id = ?").bind(f.id, id).run();
+    await d.prepare("UPDATE payments SET report_id = ? WHERE note = ? AND (report_id IS NULL OR report_id = '')").bind(f.id, "הזמנה " + id).run().catch(() => {});
+    if (o.product !== "report") {   // monthly products continue from this report
+      await d.prepare("INSERT INTO monitors (id, business, domain, area, email, next_run, last_report) VALUES (?,?,?,?,?,datetime('now','+30 days'),?)")
+        .bind(newId(), o.business, o.domain || "", o.area || "", o.email || "", f.id).run();
+    }
+    await notify(env, `✅ דוח מוכן אוטומטית להזמנה ${id}: ${o.business} · ציון ${f.score}%\nhttps://topanswerai.com/report.html?id=${f.id}${o.product !== "report" ? "\nנוסף למעקב חודשי." : ""}${o.product === "bundle" || o.product === "done_for_you" ? "\nלהשלים ידנית: יצירת עוזר AI / תחילת עבודה." : ""}`);
+    return "finished";
+  } catch (e) {
+    await d.prepare("UPDATE orders SET busy_until = NULL, fails = fails + 1 WHERE id = ?").bind(id).run();
+    if ((o.fails || 0) + 1 >= 3) await notify(env, `❗ הפקת הדוח להזמנה ${id} (${o.business}) נכשלה 3 פעמים: ${String((e && e.message) || e).slice(0, 200)}. צריך טיפול ידני בפאנל.`);
+    return "failed";
+  }
 }
 async function addSpend(env, usd, what) {
   const v = Number(usd); if (!(v > 0)) return;
@@ -941,6 +996,8 @@ async function adminStep(env, b) {
         String(b.method || "").slice(0, 40), String(b.receipt || "").slice(0, 300), String(b.report_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), String(b.note || "").slice(0, 500)).run();
     return { ok: true, id: r.meta && r.meta.last_row_id };
   }
+  if (b.step === "order_list") await orderCols(d);
+  if (b.step === "order_retry") { await orderCols(d); await d.prepare("UPDATE orders SET fails = 0, job_id = NULL, busy_until = NULL WHERE id = ?").bind(String(b.id || "")).run(); return { ok: true, step: await advanceOrder(env, String(b.id || "")) }; }
   if (b.step === "order_list") return { orders: await all("SELECT * FROM orders ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'awaiting_payment' THEN 1 WHEN 'paid' THEN 2 ELSE 3 END, ts DESC LIMIT 300"), catalog: CATALOG };
   if (b.step === "order_set") {
     const id = String(b.id || ""); const o = await one("SELECT * FROM orders WHERE id = ?", id); if (!o) throw new Error("ההזמנה לא נמצאה");
@@ -955,12 +1012,14 @@ async function adminStep(env, b) {
         pid = (r.meta && r.meta.last_row_id) || null;
       }
       await d.prepare("UPDATE orders SET status = ?, payment_id = ?, updated = datetime('now') WHERE id = ?").bind(b.status, pid, id).run();
+      if (b.status === "paid" && AUTO_REPORT.includes(o.product) && !o.report_id) { await orderCols(d); return { ok: true, auto: await advanceOrder(env, id) }; }
     }
     return { ok: true };
   }
-  if (b.step === "settings_get") return { settings: await getSettings(d, PUBLIC_SETTINGS.concat(["pay_text"])) };
+  const PAYKEYS = ["pay_text"].concat(Object.keys(CATALOG).map((k) => "pay_url_" + k));
+  if (b.step === "settings_get") return { settings: await getSettings(d, PUBLIC_SETTINGS.concat(PAYKEYS)), pay_webhook: "https://cited-engine.555666r0.workers.dev/api/pay_webhook/" + (await sha("pay-hook:" + env.REPORT_KEY)).slice(0, 32) };
   if (b.step === "settings_set") {
-    for (const k of PUBLIC_SETTINGS.concat(["pay_text"])) if (b[k] !== undefined) await d.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(k, String(b[k]).slice(0, 600)).run();
+    for (const k of PUBLIC_SETTINGS.concat(PAYKEYS)) if (b[k] !== undefined) await d.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(k, String(b[k]).slice(0, 600)).run();
     return { ok: true };
   }
   if (b.step === "payment_list") return { payments: await all("SELECT * FROM payments ORDER BY COALESCE(paid_on, date(ts)) DESC, id DESC LIMIT 500") };
@@ -1409,7 +1468,7 @@ export default {
           await d.prepare("INSERT INTO bots (id, business, facts, contact, owner_key) VALUES (?,?,?,?,?)").bind(id, String(b.business || "").trim().slice(0, 80), facts.slice(0, 8000), String(b.contact || "").trim().slice(0, 200), okey).run();
           return json({ ok: true, id, owner_url: `https://topanswerai.com/owner.html?bot=${id}&k=${okey}`, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
         }
-        if (String(b.step || "").startsWith("admin_") || ["payment_add", "payment_list", "payment_void", "report_contact", "reports_backfill", "bot_set", "order_list", "order_set", "settings_get", "settings_set"].includes(b.step)) return json(await adminStep(env, b), env);
+        if (String(b.step || "").startsWith("admin_") || ["payment_add", "payment_list", "payment_void", "report_contact", "reports_backfill", "bot_set", "order_list", "order_set", "order_retry", "settings_get", "settings_set"].includes(b.step)) return json(await adminStep(env, b), env);
         return json(await reportStep(env, b), env);
       }
       catch (e) { return json({ error: String((e && e.message) || e).slice(0, 300) }, env, 500); }
@@ -1428,13 +1487,65 @@ export default {
       if (!b.terms) return json({ error: "צריך לאשר את תנאי השירות ומדיניות הביטול." }, env, 400);
       const d = await db(env); if (!d) return json({ error: "השירות לא זמין כרגע" }, env, 503);
       await adminTables(d);
+      await orderCols(d);
+      if (!email && AUTO_REPORT.includes(b.product)) return json({ error: "צריך מייל, כדי שהדוח והקבלה יגיעו אליכם." }, env, 400);
       const id = "T" + Date.now().toString(36).slice(-5).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase();
-      await d.prepare("INSERT INTO orders (id, product, price, business, domain, area, name, phone, email, note, check_id, bot_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+      const okey = newId() + newId();
+      await d.prepare("INSERT INTO orders (id, product, price, business, domain, area, name, phone, email, note, check_id, bot_id, okey, marketing, seller) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(id, b.product, item.price, business, String(b.domain || "").trim().slice(0, 120), String(b.area || "").trim().slice(0, 60), name, phone, email,
-          String(b.note || "").trim().slice(0, 500), String(b.check_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), String(b.bot_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16)).run();
+          String(b.note || "").trim().slice(0, 500), String(b.check_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), String(b.bot_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), okey, b.marketing ? 1 : 0, (await getSettings(d, ["seller_name"])).seller_name || "").run();
       const job = notify(env, `🛒 הזמנה חדשה ${id}: ${item.name} · ₪${item.price}${item.per ? " " + item.per : ""}\n${business}${b.domain ? " · " + String(b.domain).slice(0, 60) : ""}\n${name} · ${phone}${email ? " · " + email : ""}\nלטיפול: topanswerai.com/panel.html ← הזמנות`);
       if (ctx && ctx.waitUntil) ctx.waitUntil(job);
-      return json({ ok: true, id, product: item.name, price: item.price, per: item.per }, env);
+      const status_url = `https://topanswerai.com/order.html?o=${id}&k=${okey}`;
+      const pay = (await getSettings(d, ["pay_url_" + b.product]))["pay_url_" + b.product] || "";
+      return json({ ok: true, id, product: item.name, price: item.price, per: item.per, status_url, pay_url: pay ? pay.replace("{order}", id) : "" }, env);
+    }
+    if (url.pathname.startsWith("/api/pay_webhook/") && request.method === "POST") {   // payment provider calls this after a successful charge
+      const secret = url.pathname.split("/").pop();
+      if (!env.REPORT_KEY || secret !== (await sha("pay-hook:" + env.REPORT_KEY)).slice(0, 32)) return json({ error: "unauthorized" }, env, 401);
+      let b = {};
+      try { const ct = request.headers.get("content-type") || ""; b = ct.includes("json") ? await request.json() : Object.fromEntries((await request.formData()).entries()); } catch (_) {}
+      const flat = {}; const walk = (o, pre = "") => { for (const [k, v] of Object.entries(o || {})) { if (v && typeof v === "object") walk(v, pre + k + "."); else flat[(pre + k).toLowerCase()] = String(v); } }; walk(b);
+      const pick = (...names) => { for (const n of names) for (const [k, v] of Object.entries(flat)) if (k.endsWith(n.toLowerCase()) && v) return v; return ""; };
+      const sum = Number(pick("paymentSum", "sum", "amount", "total")) || 0;
+      const email = pick("payerEmail", "email").trim().toLowerCase(), phone = cleanPhone(pick("payerPhone", "phone")) || "";
+      const txn = pick("transactionCode", "transactionId", "asmachta", "id").slice(0, 60);
+      const orderRef = (pick("cField1", "customField", "purchaseCustomField", "order", "paymentDesc", "description").match(/T[A-Z0-9]{6,9}/) || [])[0] || "";
+      const d = await db(env); await adminTables(d); await orderCols(d);
+      if (txn && (await d.prepare("SELECT id FROM payments WHERE receipt = ?").bind("סליקה " + txn).first())) return json({ ok: true, duplicate: true }, env);
+      let o = orderRef ? await d.prepare("SELECT * FROM orders WHERE id = ? AND status IN ('new','awaiting_payment')").bind(orderRef).first() : null;
+      if (!o && (email || phone)) o = await d.prepare("SELECT * FROM orders WHERE status IN ('new','awaiting_payment') AND ts > datetime('now','-14 days') AND ((? <> '' AND LOWER(email) = ?) OR (? <> '' AND phone = ?)) ORDER BY ts DESC LIMIT 1").bind(email, email, phone, phone).first();
+      if (!o || (sum && Math.abs(sum - o.price) > 1)) {
+        await notify(env, `💳 התקבל תשלום שלא הותאם להזמנה: ₪${sum || "?"} · ${email || ""} ${phone || ""} · ${txn}\nצריך לסמן ידנית בפאנל ← הזמנות.`);
+        return json({ ok: true, matched: false }, env);
+      }
+      const r = await d.prepare("INSERT INTO payments (paid_on, business, email, phone, product, amount, currency, method, receipt, note) VALUES (date('now'),?,?,?,?,?,'ILS','סליקה',?,?)")
+        .bind(o.business, o.email || "", o.phone || "", PRODUCTS.includes(o.product) ? o.product : "other", sum || o.price, "סליקה " + txn, "הזמנה " + o.id).run();
+      await d.prepare("UPDATE orders SET status = 'paid', payment_id = ?, updated = datetime('now') WHERE id = ?").bind((r.meta && r.meta.last_row_id) || null, o.id).run();
+      await notify(env, `💰 שולם אוטומטית: הזמנה ${o.id} · ${o.business} · ₪${sum || o.price}${AUTO_REPORT.includes(o.product) ? "\nהדוח נוצר עכשיו לבד." : ""}`);
+      if (AUTO_REPORT.includes(o.product)) { const job = advanceOrder(env, o.id).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(job); }
+      if (o.product === "assistant" && o.bot_id) await d.prepare("UPDATE bots SET active = 1, trial_until = datetime('now','+31 days') WHERE id = ?").bind(o.bot_id).run().catch(() => {});
+      return json({ ok: true, matched: o.id }, env);
+    }
+    if (url.pathname === "/api/order_status" && request.method === "GET") {   // the customer's private order page
+      const id = (url.searchParams.get("o") || "").replace(/[^A-Z0-9]/g, "").slice(0, 12), k = (url.searchParams.get("k") || "").replace(/[^a-z0-9]/g, "").slice(0, 40);
+      const d = await db(env); if (!d || !id || !k) return json({ error: "הקישור לא תקין" }, env, 404);
+      await adminTables(d); await orderCols(d);
+      let o = await d.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first();
+      if (!o || !o.okey || o.okey !== k) return json({ error: "הקישור לא תקין" }, env, 404);
+      if (o.status === "paid" && !o.report_id && AUTO_REPORT.includes(o.product) && (o.fails || 0) < 3) {   // move the report forward while the customer waits
+        await advanceOrder(env, id).catch(() => {});
+        o = await d.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first();
+      }
+      let progress = null;
+      if (o.job_id && !o.report_id) { const r = await d.prepare("SELECT state FROM report_jobs WHERE id = ?").bind(o.job_id).first().catch(() => null);
+        if (r) { const st = JSON.parse(r.state); progress = { done: (st.engines || []).length - (st.queue || []).length, total: (st.engines || []).length }; } }
+      const item = CATALOG[o.product] || {};
+      const pay = (await getSettings(d, ["pay_url_" + o.product, "pay_text"]));
+      return json({ id: o.id, status: o.status, product: item.name || o.product, price: o.price, per: item.per || "", business: o.business, report_id: o.report_id || null,
+        progress, failed: (o.fails || 0) >= 3, auto: AUTO_REPORT.includes(o.product),
+        pay_url: ["new", "awaiting_payment"].includes(o.status) && pay["pay_url_" + o.product] ? pay["pay_url_" + o.product].replace("{order}", o.id) : "",
+        pay_text: ["new", "awaiting_payment"].includes(o.status) ? pay.pay_text || "" : "" }, env);
     }
     if (url.pathname === "/api/seller" && request.method === "GET") {   // public seller details for the terms page (consumer law)
       const d = await db(env); if (!d) return json({}, env);
@@ -1458,7 +1569,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v24", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v25", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

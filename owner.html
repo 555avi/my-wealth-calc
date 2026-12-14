@@ -73,6 +73,7 @@ document.getElementById('upf').onsubmit=async(e)=>{e.preventDefault();const f=e.
   if(!f.terms.checked){m.textContent='צריך לאשר את התנאים.';return;}
   try{const r=await fetch("https://cited-engine.555666r0.workers.dev/api/order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product:"assistant",business:BIZ,name:f.name.value,phone:f.phone.value,terms:true,bot_id:q.get('bot')||''})});
     const d=await r.json(); if(!r.ok||d.error)throw new Error(d.error||'');
+    if(d.status_url){location.href=d.status_url;return;}
     f.innerHTML='✅ קיבלנו (הזמנה '+esc(d.id)+'). נחזור אליכם בוואטסאפ עם קישור לתשלום, והעוזר ימשיך לעבוד בלי הפסקה.';}
   catch(x){m.textContent=x.message||'משהו השתבש. נסו שוב.';}};
 load(); setInterval(load,60000);

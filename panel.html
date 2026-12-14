@@ -79,9 +79,16 @@
           <input name="seller_address" placeholder="כתובת">
           <input name="seller_email" placeholder="מייל לפניות" dir="ltr">
           <input name="seller_phone" placeholder="טלפון / וואטסאפ" dir="ltr">
-          <textarea name="pay_text" rows="3" placeholder="הוראות תשלום שנשלחות ללקוח בוואטסאפ (למשל: קישור לתשלום ב-Bit / PayBox / מספר חשבון)" style="grid-column:1/-1"></textarea>
+          <textarea name="pay_text" rows="3" placeholder="הוראות תשלום (כשאין קישור תשלום): מוצגות ללקוח בעמוד ההזמנה ונשלחות בוואטסאפ" style="grid-column:1/-1"></textarea>
+          <div class="mut" style="grid-column:1/-1">קישורי תשלום לכל מוצר (מחברת הסליקה). אם יש קישור, הלקוח עובר אליו מיד אחרי ההזמנה. {order} יוחלף במספר ההזמנה.</div>
+          <input name="pay_url_report" placeholder="קישור תשלום · דוח מלא ₪690" dir="ltr">
+          <input name="pay_url_monitor" placeholder="קישור תשלום · מעקב חודשי ₪249" dir="ltr">
+          <input name="pay_url_bundle" placeholder="קישור תשלום · חבילת צמיחה ₪399" dir="ltr">
+          <input name="pay_url_assistant" placeholder="קישור תשלום · עוזר AI ₪199" dir="ltr">
+          <input name="pay_url_done_for_you" placeholder="קישור תשלום · עושים בשבילכם ₪1,490" dir="ltr">
           <button>שמירה</button>
         </form>
+        <div class="mut" style="margin-top:10px">כתובת לעדכון תשלומים אוטומטי (Webhook) לחברת הסליקה. היא סודית, למסור רק לחברת הסליקה:<br><code id="hook" dir="ltr" style="word-break:break-all"></code> <a href="#" onclick="navigator.clipboard.writeText($('hook').textContent);msg('הועתק');return false">העתק</a></div>
       </div>
     </section>
     <section id="t-find" hidden>
@@ -275,7 +282,7 @@ async function loadOrd(){
     ORDERS=Object.fromEntries((r.orders||[]).map(o=>[o.id,o]));
     const next=(o)=>{const a=[];
       if(o.status==="new"||o.status==="awaiting_payment") a.push(`<a href="#" onclick="askPay('${o.id}');return false">${o.status==="new"?"שלח בקשת תשלום":"שלח שוב"} בוואטסאפ</a>`,`<a href="#" onclick="markPaid('${o.id}');return false">שולם ✓</a>`);
-      if(o.status==="paid"&&["report","bundle","monitor","done_for_you"].includes(o.product)&&!o.report_id) a.push(`<a href="${genLink(o)}" target="_blank">הפק דוח ←</a>`);
+      if(o.status==="paid"&&["report","bundle","monitor","done_for_you"].includes(o.product)&&!o.report_id) a.push(o.fails>=3?`<b style="color:var(--bad)">ההפקה נכשלה</b> · <a href="#" onclick="retryOrd('${o.id}');return false">נסה שוב</a> · <a href="${genLink(o)}" target="_blank">הפק ידנית</a>`:`<span class="mut">הדוח נוצר אוטומטית…</span>`);
       if(o.report_id) a.push(`<a href="#" onclick="sendReport('${o.id}');return false">שלח דוח בוואטסאפ</a>`,`<a href="${reportUrl(o.report_id)}" target="_blank" rel="noopener">פתח דוח</a>`);
       if(o.status==="paid"&&o.report_id) a.push(`<a href="#" onclick="setOrd('${o.id}','delivered');return false">סמן נמסר</a>`);
       if(!["cancelled","refunded","delivered"].includes(o.status)) a.push(`<a href="#" onclick="if(confirm('לבטל את ההזמנה?'))setOrd('${o.id}','cancelled');return false" style="color:var(--mut)">בטל</a>`);
@@ -285,13 +292,16 @@ async function loadOrd(){
       ["עסק",o=>esc(o.business)+(o.domain?`<br><span class="mut" dir="ltr">${esc(o.domain)}</span>`:"")+(o.note?`<br><span class="mut">${esc(o.note)}</span>`:"")],
       ["לקוח",o=>esc(o.name)+"<br>"+`<a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>`+(o.email?"<br>"+esc(o.email):"")],
       ["מצב",o=>`<b style="color:${(OST[o.status]||[])[1]}">${(OST[o.status]||[o.status])[0]}</b>`],["הצעד הבא",next]],r.orders)}</div>
-      ${PAYTEXT?"":'<div class="box" style="border-color:#f5c26b">לפני ששולחים בקשת תשלום: מלא בלשונית <a href="#" onclick="show(\'set\');return false">הגדרות</a> את הוראות התשלום.</div>'}`;
+      ${PAYTEXT?"":'<div class="box" style="border-color:#f5c26b">לפני ששולחים בקשת תשלום: מלא בלשונית <a href="#" onclick="show(\'set\');return false">הגדרות</a> את הוראות התשלום.</div>'}
+      <div class="mut" style="margin-top:8px">כשמסמנים "שולם", הדוח נוצר לבד (כמה דקות עד שעה) ונשלח ללקוח בעמוד ההזמנה שלו. במעקב ובחבילה, הלקוח נכנס גם למעקב החודשי אוטומטית.</div>`;
   }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
 }
 function genLink(o){const q=new URLSearchParams({biz:o.business||"",domain:o.domain||"",area:o.area||"",email:o.email||"",phone:o.phone||"",order:o.id});return "/admin.html?"+q.toString();}
+async function retryOrd(id){try{await api({step:"order_retry",id});msg("ההפקה התחילה מחדש");loadOrd();}catch(e){msg(e.message,true);}}
 async function setOrd(id,status,extra){try{await api({step:"order_set",id,status,...(extra||{})});loadOrd();}catch(e){msg(e.message,true);}}
 function askPay(id){const o=ORDERS[id]; if(!PAYTEXT){show('set');msg("קודם ממלאים הוראות תשלום",true);return;}
-  const t=`שלום ${o.name}, תודה על ההזמנה ב-TopAnswer!\nמספר הזמנה: ${o.id}\n${(CATG[o.product]||{}).name||""} ל-${o.business}: ₪${o.price}${(CATG[o.product]||{}).per?" "+CATG[o.product].per:""}\n\nלתשלום:\n${PAYTEXT}\n\nאחרי התשלום הדוח מוכן תוך 24 שעות. החזר מלא בתוך 14 יום אם לא תהיו מרוצים.\nתנאי השירות: topanswerai.com/terms.html`;
+  const st=o.okey?`\nמעקב אחרי ההזמנה: https://topanswerai.com/order.html?o=${o.id}&k=${o.okey}`:"";
+  const t=`שלום ${o.name}, תודה על ההזמנה ב-TopAnswer!\nמספר הזמנה: ${o.id}${st}\n${(CATG[o.product]||{}).name||""} ל-${o.business}: ₪${o.price}${(CATG[o.product]||{}).per?" "+CATG[o.product].per:""}\n\nלתשלום:\n${PAYTEXT}\n\nאחרי התשלום הדוח נוצר אוטומטית ויופיע בקישור המעקב.\nתנאי השירות: topanswerai.com/terms.html`;
   window.open(waLink(o.phone,t),"_blank"); if(o.status==="new") setOrd(id,"awaiting_payment");}
 async function markPaid(id){const o=ORDERS[id]; const m=prompt(`כמה שולם ובאיזה אמצעי? (ברירת מחדל ₪${o.price})\nאמצעי תשלום:`,"ביט"); if(m===null)return;
   const rc=prompt("מספר קבלה או קישור לקבלה (אפשר להשלים אחר כך בלשונית כספים):",""); if(rc===null)return;
@@ -300,7 +310,7 @@ async function markPaid(id){const o=ORDERS[id]; const m=prompt(`כמה שולם 
   msg("נרשם כשולם, והתשלום נוסף ללשונית כספים");}
 function sendReport(id){const o=ORDERS[id]; const t=`שלום ${o.name}, הדוח המלא של ${o.business} מוכן:\n${reportUrl(o.report_id)}\n\nבדוח: הציון בכל מנוע, אילו שאלות מפספסות אתכם, מי המתחרים שה-AI מעדיף, ותוכן מוכן להדבקה. שאלות? פשוט עונים להודעה הזו.`;
   window.open(waLink(o.phone,t),"_blank"); if(o.status==="paid") setOrd(id,"delivered");}
-async function loadSet(){try{const r=await api({step:"settings_get"});for(const [k,v] of Object.entries(r.settings)){const e=$('setf').elements[k];if(e)e.value=v||"";}}catch(e){msg(e.message,true);}}
+async function loadSet(){try{const r=await api({step:"settings_get"});$('hook').textContent=r.pay_webhook||"";for(const [k,v] of Object.entries(r.settings)){const e=$('setf').elements[k];if(e)e.value=v||"";}}catch(e){msg(e.message,true);}}
 async function saveSet(){try{await api({step:"settings_set",...Object.fromEntries(new FormData($('setf')).entries())});msg("נשמר");}catch(e){msg(e.message,true);}}
 try{const k=localStorage.getItem('citedKey');if(k){$('key').value=k;saveKey();}}catch(_){}
 </script>
