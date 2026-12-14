@@ -33,6 +33,24 @@
     .toolbar{display:flex;gap:8px;justify-content:space-between;align-items:center}
     .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none}
     details summary{cursor:pointer}
+    .card[id^="s-"]{border-right:6px solid var(--c,var(--accent))}
+    #s-quick{--c:#3b5bfd;background:linear-gradient(135deg,#eef2ff,#fff)} #s-plan{--c:#12a150} #s-comp{--c:#e5484d} #s-src{--c:#b7791f} #s-content{--c:#7c3aed} #s-tech{--c:#0891b2} #s-ans{--c:#64748b} #s-next{--c:#3b5bfd}
+    .card h2{display:flex;align-items:center;gap:8px;font-size:21px}
+    .card h2 .ic{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--panel2);font-size:18px;flex:none}
+    .explain{background:var(--panel2);border-radius:10px;padding:8px 12px;font-size:14px;margin:-2px 0 12px;color:var(--ink)}
+    .verdict{display:inline-block;border-radius:99px;padding:3px 12px;font-weight:800;font-size:14px;color:#fff}
+    #chatBtn{position:fixed;bottom:18px;left:18px;z-index:50;border:none;border-radius:99px;padding:13px 18px;font:inherit;font-weight:800;color:#fff;background:linear-gradient(135deg,#3b5bfd,#5b3dfd);box-shadow:0 10px 30px -8px rgba(59,91,253,.6);cursor:pointer}
+    #chat{position:fixed;bottom:80px;left:18px;z-index:51;width:min(400px,calc(100vw - 36px));height:min(560px,calc(100vh - 110px));background:#fff;border-radius:16px;box-shadow:0 20px 60px -10px rgba(15,23,42,.4);display:none;flex-direction:column;overflow:hidden}
+    #chat .hd{background:linear-gradient(135deg,#3b5bfd,#5b3dfd);color:#fff;padding:12px 14px;font-weight:800;display:flex;justify-content:space-between}
+    #chat .ls{flex:1;overflow:auto;padding:10px;font-size:14.5px}
+    #chat .m{margin:6px 0;padding:9px 12px;border-radius:12px;max-width:90%;white-space:pre-wrap;line-height:1.6}
+    #chat .u{background:#eef2ff;margin-right:auto}
+    #chat .a{background:var(--panel2)}
+    #chat .chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 10px 8px}
+    #chat .chips button{border:1px solid #c7d2fe;background:#fff;color:var(--accent);border-radius:99px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}
+    #chat form{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+    #chat input{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+    @media print{#chatBtn,#chat{display:none!important}}
     @media print{.noprint{display:none!important}body{background:#fff}.card{border-color:#ddd}}
   </style>
 </head>
@@ -64,7 +82,7 @@ const DEMO={demo:true,business:"מרפאת שיניים לדוגמה",category:"
   outreach:[{site:"אתר-דירוגים.co.il",action:"לפתוח פרופיל עסק מלא ולבקש ביקורות ממטופלים קבועים."}]},
  answers:[{engine:"ChatGPT",question:"רופא שיניים מומלץ בחיפה",mentioned:false,text:"(דוגמה) כמה מרפאות מומלצות בחיפה הן מרפאה א׳ ומרפאה ב׳..."},{engine:"Perplexity",question:"רופא שיניים מומלץ בחיפה",mentioned:true,position:2,sentiment:"positive",quote:"(דוגמה) מרפאת שיניים לדוגמה ידועה ביחס אישי.",text:"(דוגמה) 1. מרפאה א׳ 2. מרפאת שיניים לדוגמה, ידועה ביחס אישי."}]};
 
-function render(r){window.__R=r;
+function render(r){window.__R=r;try{document.getElementById('chatBtn').hidden=!!r.brand;}catch(_){}
   if(!r.demo&&r.id){try{const l=JSON.parse(localStorage.getItem('citedReports')||'[]').filter(x=>x.id!==r.id);l.unshift({id:r.id,b:r.business,t:Date.now()});localStorage.setItem('citedReports',JSON.stringify(l.slice(0,20)));}catch(_){}}
   if(r.brand){   // agency white-label: their name, logo and color; no TopAnswer branding
     const b=r.brand; document.title='דוח נראוּת AI — '+b.name; document.getElementById('home').style.display='none';
@@ -103,22 +121,22 @@ function render(r){window.__R=r;
     <div class="muted">דוח נראוּת AI · ${esc(when)}</div>
     <h1>${esc(r.business)}</h1>
     <div class="muted">${esc(r.category||'')}${r.area?' · '+esc(r.area):''}</div>
-    <div class="row" style="margin-top:14px"><div class="big" style="color:var(--accent)">${r.score}%</div><div>מהתשובות של מנועי ה-AI מזכירות אתכם<br><span class="muted">${r.mentioned} מתוך ${r.total} תשובות · ${r.knows} מתוך ${r.live} מנועים מכירים אתכם</span></div></div>
+    <div class="row" style="margin-top:14px"><div class="big" style="color:${r.score>=50?'var(--good)':r.score>=25?'var(--warn)':'var(--bad)'}">${r.score}%</div><span class="verdict" style="background:${r.score>=50?'var(--good)':r.score>=25?'var(--warn)':'var(--bad)'}">${r.score>=50?'מצב טוב':r.score>=25?'יש מה לשפר':'כמעט לא מוזכרים'}</span><div>מהתשובות של מנועי ה-AI מזכירות אתכם<br><span class="muted">${r.mentioned} מתוך ${r.total} תשובות · ${r.knows} מתוך ${r.live} מנועים מכירים אתכם</span></div></div>
     <div class="row" style="margin-top:14px;align-items:flex-end">${engines}</div>
     ${(r.engines_missing||[]).length?`<div class="muted" style="font-size:13px;margin-top:8px">⚠️ ${esc(r.engines_missing.join(', '))} לא ענה בזמן ההפקה, ולכן הציון מחושב לפי ${E.length} מנועים. נשלים אותו בהפקה חוזרת בלי תשלום.</div>`:''}
     ${k.summary?`<div class="txt" style="margin-top:14px">${esc(k.summary)}</div>`:''}
   </div>
   ${quickHtml(r)}
   ${changes}
-  ${plan?`<div class="card" id="s-plan"><h2>תוכנית עבודה, לפי סדר השפעה</h2>${plan}</div>`:''}
-  <div class="card" id="s-comp"><h2>את מי ה-AI ממליץ במקומכם</h2><div class="muted" style="margin-bottom:8px">אחוז התשובות בכל מנוע שבהן כל עסק הוזכר.</div><div style="overflow:auto">${matrix}</div></div>
-  <div class="card" id="s-src"><h2>מפת המקורות</h2><div class="muted" style="margin-bottom:8px">האתרים שהמנועים מצטטים בתשובות שממליצות על מתחרים ולא עליכם. כאן כדאי להופיע.</div><div style="overflow:auto">${gaps}</div>${outreach?`<h3 style="font-size:16px;margin:14px 0 6px">איך להיכנס אליהם</h3><ul style="padding-right:18px">${outreach}</ul>`:''}</div>
-  ${k.faq?`<div class="card" id="s-content"><div class="row" style="justify-content:space-between"><h2>שאלות ותשובות מוכנות לאתר</h2>${copyBtn('faq')}</div><div class="muted" style="margin-bottom:8px">עונות בדיוק על השאלות שבהן לא הוזכרתם. השלימו כל [מלאו…] בפרטים האמיתיים.</div><div id="faq" class="txt">${esc(faqText)}</div></div>`:''}
+  ${plan?`<div class="card" id="s-plan"><h2><span class="ic">✅</span>מה לעשות, לפי הסדר</h2><div class="explain">מתחילים מלמעלה: הצעד הראשון משפיע הכי הרבה. ליד כל צעד כתוב כמה הוא קשה וכמה הוא חשוב.</div>${plan}</div>`:''}
+  <div class="card" id="s-comp"><h2><span class="ic">🏁</span>את מי ה-AI ממליץ במקומכם</h2><div class="explain">כל מספר הוא אחוז התשובות שבהן העסק הוזכר. שורה כחולה = אתם. מי שמעליכם, מקבל את הלקוחות שלכם.</div><div class="muted" style="margin-bottom:8px">אחוז התשובות בכל מנוע שבהן כל עסק הוזכר.</div><div style="overflow:auto">${matrix}</div></div>
+  <div class="card" id="s-src"><h2><span class="ic">🗺️</span>איפה כדאי להופיע</h2><div class="explain">אלה האתרים שה-AI קורא כשהוא ממליץ על המתחרים. להירשם אליהם זו אחת הדרכים הכי מהירות להיכנס להמלצות.</div><div class="muted" style="margin-bottom:8px">האתרים שהמנועים מצטטים בתשובות שממליצות על מתחרים ולא עליכם. כאן כדאי להופיע.</div><div style="overflow:auto">${gaps}</div>${outreach?`<h3 style="font-size:16px;margin:14px 0 6px">איך להיכנס אליהם</h3><ul style="padding-right:18px">${outreach}</ul>`:''}</div>
+  ${k.faq?`<div class="card" id="s-content"><div class="row" style="justify-content:space-between"><h2><span class="ic">✍️</span>שאלות ותשובות מוכנות לאתר</h2>${copyBtn('faq')}</div><div class="muted" style="margin-bottom:8px">עונות בדיוק על השאלות שבהן לא הוזכרתם. השלימו כל [מלאו…] בפרטים האמיתיים.</div><div id="faq" class="txt">${esc(faqText)}</div></div>`:''}
   ${k.homepage?`<div class="card"><div class="row" style="justify-content:space-between"><h2>טקסט לעמוד הבית</h2>${copyBtn('home')}</div><div id="home" class="txt">${esc(k.homepage)}</div></div>`:''}
   ${k.gbp?`<div class="card"><div class="row" style="justify-content:space-between"><h2>תיאור לפרופיל העסק בגוגל</h2>${copyBtn('gbp')}</div><div id="gbp" class="txt">${esc(k.gbp)}</div></div>`:''}
   ${pages?`<div class="card"><h2>עמודים להוסיף לאתר</h2>${pages}</div>`:''}
-  <div class="card" id="s-tech"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
-  <div class="card" id="s-ans"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
+  <div class="card" id="s-tech"><h2><span class="ic">🔧</span>בדיקה טכנית של האתר</h2><div class="explain">האם ה-AI בכלל יכול לקרוא את האתר שלכם. ✗ אדום = לתקן קודם, ! כתום = כדאי לשפר, ✓ ירוק = תקין.</div>${audit}</div>
+  <div class="card" id="s-ans"><h2><span class="ic">💬</span>כל התשובות, מילה במילה</h2><div class="explain">מה כל מנוע ענה בפועל ללקוחות. לא חובה לקרוא, זה כאן לשקיפות.</div>${answers||'<div class="muted">אין תשובות.</div>'}</div>
   ${r.brand||r.demo?'':shareHtml(r)}
   ${r.brand||r.changes||r.prev_id?'':nextHtml(r)}
   <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. ${r.brand?'':'<a href="/method.html">איך אנחנו מודדים</a>'}</div>`;
@@ -138,7 +156,7 @@ function quickHtml(r){
   const li=(t,c)=>`<li style="margin-bottom:5px;list-style:none"><span style="color:${c};font-weight:800;margin-left:6px">${c==='var(--good)'?'✓':'✗'}</span>${t}</li>`;
   const nav=[['s-plan','מה לעשות',!!(k.plan||[]).length],['s-comp','מתחרים',true],['s-src','איפה להופיע',true],['s-content','תוכן מוכן',!!k.faq],['s-tech','בדיקה טכנית',!!r.audit],['s-ans','כל התשובות',true]].filter(x=>x[2])
     .map(([id,t])=>`<a href="#${id}" style="background:var(--panel2);border-radius:99px;padding:5px 11px;font-size:13px;text-decoration:none;color:var(--ink)">${t}</a>`).join('');
-  return `<div class="card" style="border-color:#c7d2fe"><h2>בקצרה</h2>
+  return `<div class="card" id="s-quick"><h2><span class="ic">⚡</span>בקצרה</h2>
     <div class="row" style="align-items:flex-start;gap:18px">
       <div style="flex:1 1 240px"><div style="font-weight:700;margin-bottom:6px;color:var(--good)">מה טוב</div><ul style="padding:0;margin:0">${good.map(t=>li(t,'var(--good)')).join('')||'<li class="muted" style="list-style:none">עדיין אין, וזו נקודת ההתחלה.</li>'}</ul></div>
       <div style="flex:1 1 240px"><div style="font-weight:700;margin-bottom:6px;color:var(--bad)">מה לא טוב</div><ul style="padding:0;margin:0">${bad.map(t=>li(t,'var(--bad)')).join('')||'<li class="muted" style="list-style:none">לא נמצאו בעיות בולטות.</li>'}</ul></div>
@@ -154,7 +172,7 @@ function nextHtml(r){
       <div class="row" style="gap:8px"><input name="name" placeholder="השם שלך" required maxlength="60" style="flex:1 1 160px;font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"><input name="phone" type="tel" placeholder="טלפון לוואטסאפ" required dir="ltr" style="flex:1 1 160px;font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"><input name="email" type="email" placeholder="מייל" required dir="ltr" style="flex:1 1 160px;font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"></div>
       <label class="muted" style="font-size:13px"><input type="checkbox" name="terms" style="min-height:0"> מסכים/ה ל<a href="/terms.html" target="_blank">תנאי השירות והביטול</a> · ביטול בכל חודש</label>
       <button class="btn" style="border:none;cursor:pointer;font:inherit;font-weight:700">המשך לתשלום</button><div id="nextmsg" class="muted"></div></form>`;
-  return `<div class="card noprint" style="border-color:#c7d2fe;background:linear-gradient(135deg,#eef2ff,#fff)"><h2>הצעד הבא: לא לאבד את מה שהשגתם</h2>
+  return `<div class="card noprint" id="s-next"><h2><span class="ic">🚀</span>הצעד הבא: לא לאבד את מה שהשגתם</h2>
     <div class="muted">מנועי ה-AI משתנים כל שבוע, וגם המתחרים. אחרי שתיישמו את התיקונים, המעקב החודשי מראה מה עבד, מי עוקף אתכם, ומה לכתוב עכשיו.</div>${form}</div>`;
 }
 document.addEventListener('submit',async(e)=>{if(e.target.id!=='nextf')return;e.preventDefault();const f=e.target,m=document.getElementById('nextmsg');
@@ -179,6 +197,34 @@ function shareHtml(r){
   try{const r=await fetch(API+'?id='+id);const d=await r.json();if(!r.ok||d.error)throw new Error(d.error||'');render(d);}
   catch(e){document.getElementById('app').innerHTML=`<div class="card">${esc(e.message||'הדוח לא נמצא.')}</div>`;}
 })();
+</script>
+
+<button id="chatBtn" type="button" hidden>💬 שאלו את היועץ על הדוח</button>
+<div id="chat" role="dialog" aria-label="יועץ הדוח">
+  <div class="hd"><span>💬 היועץ של הדוח</span><button type="button" onclick="toggleChat()" aria-label="סגירה" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer">×</button></div>
+  <div class="ls" id="chatLs"></div>
+  <div class="chips" id="chatChips"></div>
+  <form id="chatF"><input id="chatI" maxlength="600" placeholder="כתבו שאלה, למשל: מה לעשות קודם?" autocomplete="off"><button class="btn" style="padding:9px 14px">שלח</button></form>
+</div>
+<script>
+let CHAT=[];
+function toggleChat(){const c=document.getElementById('chat'),o=c.style.display==='flex';c.style.display=o?'none':'flex';
+  if(!o&&!CHAT.length){addMsg('a','שלום! קראתי את הדוח שלכם. אפשר לשאול אותי מה כל דבר אומר, מה לעשות קודם, איך להוסיף את התיקונים לאתר, או לבקש שאכתוב מחדש את התוכן.');
+    const chips=['מה הכי חשוב לעשות קודם?','תסביר לי את הציון במילים פשוטות','איך מוסיפים את הקוד לאתר שלי?','תכתוב לי טקסט חדש לעמוד הבית'];
+    document.getElementById('chatChips').innerHTML=chips.map(t=>`<button type="button">${t}</button>`).join('');
+    document.querySelectorAll('#chatChips button').forEach(b=>b.onclick=()=>{document.getElementById('chatI').value=b.textContent;document.getElementById('chatF').requestSubmit();});}
+  if(!o)document.getElementById('chatI').focus();}
+function addMsg(who,t){const L=document.getElementById('chatLs'),d=document.createElement('div');d.className='m '+(who==='u'?'u':'a');d.textContent=t;
+  if(who==='a'&&t.length>160){const c=document.createElement('button');c.type='button';c.className='copy';c.style.cssText='display:block;margin-top:6px';c.textContent='העתקה';c.onclick=()=>{navigator.clipboard.writeText(t);c.textContent='הועתק ✓';};d.appendChild(c);}
+  L.appendChild(d);L.scrollTop=L.scrollHeight;return d;}
+document.getElementById('chatBtn').onclick=toggleChat;
+if(window.__R)document.getElementById('chatBtn').hidden=!!window.__R.brand;
+document.getElementById('chatF').onsubmit=async(e)=>{e.preventDefault();const I=document.getElementById('chatI'),q=I.value.trim();if(!q)return;I.value='';
+  document.getElementById('chatChips').innerHTML='';addMsg('u',q);CHAT.push({role:'user',content:q});const w=addMsg('a','…');
+  const R=window.__R||{}, body=R.demo?{demo:true,report:R,messages:CHAT}:{id:R.id,messages:CHAT};
+  try{const r=await fetch('https://cited-engine.555666r0.workers.dev/api/report_chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();
+    const t=d.reply||d.error||'משהו השתבש. נסו שוב.'; w.remove(); addMsg('a',t); CHAT.push({role:'assistant',content:t});}
+  catch(_){w.textContent='אין חיבור כרגע. נסו שוב.';}};
 </script>
 </body>
 </html>
