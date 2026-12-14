@@ -1,11 +1,9 @@
-# Cited — AI Visibility Checker (נראוּת AI)
+# Cited — נראוּת AI לעסקים בישראל
 
-A free tool that checks whether AI engines (ChatGPT, Claude, Gemini, Google AI, Perplexity)
-mention and recommend a business when customers ask about its field — the first step of a
-GEO (Generative Engine Optimization) product for the Israeli / Hebrew market.
+בודק אם ChatGPT, Claude, Gemini, Perplexity ו-Grok מכירים וממליצים על עסק, ונותן תיקונים ותוכן מוכן.
 
-- `index.html` — the public landing + free checker (HE/EN, accessible, AdSense-enabled)
-- `CNAME` — custom domain (mycapitalcalc.com)
-- `ads.txt` — Google AdSense authorization
+הכול על המוצר, המבנה, ההחלטות והצעדים הבאים: [docs/PROJECT_PROTOCOL.md](docs/PROJECT_PROTOCOL.md).
 
-Deploys as a static site via GitHub Pages.
+- אתר: GitHub Pages (`index.html` ועמודים נוספים), דומיין ב-`CNAME`.
+- שרת: Cloudflare Worker (`worker/index.js`, הגדרות ב-`wrangler.jsonc`), נפרס אוטומטית מ-main.
+- `tools/build_geo_pages.js` — בונה את עמודי התחומים תחת `geo/`.
