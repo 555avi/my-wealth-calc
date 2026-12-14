@@ -310,7 +310,7 @@ async function judgeAnswer(env, id, { business, domain, question, answer }) {
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}". It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (exclude "${business}"; exclude movies, TV shows, people, place names and generic words), in the order they appear. 3) If mentioned: "position" = its place among all businesses named in the answer (1 = first named), "sentiment" = how the answer presents it: "positive", "neutral" or "negative", and "quote" = the single sentence from the answer that mentions it, copied EXACTLY character for character. If not mentioned use null for all three. Return JSON only: {"mentioned":true|false,"competitors":["..."],"position":1|null,"sentiment":"positive"|"neutral"|"negative"|null,"quote":"..."|null}`,
+      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}". It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (only businesses that offer the SAME kind of product or service the customer asked about, i.e. real competitors; exclude "${business}"; exclude apps, platforms, marketplaces, delivery services, directories, review sites, search engines, maps, phone numbers, movies, TV shows, people, place names and generic words), in the order they appear. 3) If mentioned: "position" = its place among all businesses named in the answer (1 = first named), "sentiment" = how the answer presents it: "positive", "neutral" or "negative", and "quote" = the single sentence from the answer that mentions it, copied EXACTLY character for character. If not mentioned use null for all three. Return JSON only: {"mentioned":true|false,"competitors":["..."],"position":1|null,"sentiment":"positive"|"neutral"|"negative"|null,"quote":"..."|null}`,
     });
     const p = parseJSON(out);
     if (p && typeof p.mentioned === "boolean") {
@@ -1585,7 +1585,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v26", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v27", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
