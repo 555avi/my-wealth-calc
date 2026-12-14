@@ -3,6 +3,7 @@
 <head>
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9514920854600010" crossorigin="anonymous"></script>
   <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b8cff'/%3E%3Cstop offset='1' stop-color='%239a5bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Ctext x='50' y='72' font-size='64' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EC%3C/text%3E%3C/svg%3E">
   <title id="pageTitle">Cited — בדיקת נראוּת AI | כמה מנועי AI ממליצים על העסק שלך?</title>
@@ -185,6 +186,7 @@
             <div id="ts" style="margin-top:10px"></div>
             <div id="status" aria-live="polite" style="font-size:14px;color:var(--muted);margin-top:10px;min-height:18px"></div>
             <div id="auditBox"></div>
+            <div id="myChecks"></div>
 
             <div class="result" id="res" aria-live="polite">
               <div class="scoreline">
@@ -437,6 +439,7 @@ function renderResult(data,d){
   const adv=(data.advice&&data.advice.length)?`<div style="margin-top:16px"><div style="font-weight:700;margin-bottom:7px">${d.adviceTitle}</div>${data.advice.map(a=>`<div style="background:var(--panel2);border-right:3px solid var(--accent);border-radius:6px;padding:9px 11px;margin-bottom:7px;font-size:13px">${esc(a)}</div>`).join('')}</div>`:'';
   document.getElementById('details').innerHTML=`<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px"><div style="font-size:15px;margin-bottom:5px">${summary}</div><div style="color:var(--muted);font-size:12.5px">${meaning}</div>${siteLine?`<div style="color:var(--good);font-size:12px;margin-top:7px">${siteLine}</div>`:''}</div><div style="font-weight:700;font-size:13px;margin:16px 0 4px">${listHdr}</div>${rows}<div style="color:var(--muted);font-size:12px;margin-top:10px">${d.engineLine} ${data.live||0} ${LANG==='he'?'מנועים':'engines'} · ${data.mentioned}/${data.total} ${d.mentionsWord}</div>${adv}`;
   document.getElementById('details').insertAdjacentHTML('beforeend',transparencyHtml(data));
+  if(data.id&&!data.shared)rememberCheck(data);
   if(data.mode==='free'){
     const g=(data.engines||[])[0];
     document.getElementById('knowsLine').innerHTML=data.ai_unavailable?(he?'בדיקת ה-AI לא זמינה כרגע. הבדיקה הטכנית של האתר מוכנה למטה.':'The AI check is unavailable right now. Your site check is below.'):(he?`Gemini ${g&&g.knows?'<span style="color:var(--good)">מכיר אותך</span>':'<span style="color:var(--bad)">לא מכיר אותך</span>'} מהזיכרון שלו. 4 מנועים עם חיפוש חי נבדקים בדוח המלא.`:`Gemini ${g&&g.knows?'knows':'does not know'} you from memory. 4 engines with live search are in the full report.`);
@@ -480,6 +483,16 @@ function upsellHtml(data){
     </ul>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#plans" style="text-decoration:none">לדוח המלא · ₪690</a><a href="/report.html?demo=1" style="align-self:center;font-size:13.5px;color:var(--accent);font-weight:700">ראו דוח לדוגמה ←</a></div></div>`;
 }
+// "My checks": kept only in this browser (no account, nothing shared), so a visitor can come back to
+// a result after closing the site. Links are private and unguessable; they expire after 90 days.
+function myList(){try{return JSON.parse(localStorage.getItem('citedChecks')||'[]')}catch(_){return []}}
+function rememberCheck(d){try{const l=myList().filter(x=>x.id!==d.id);l.unshift({id:d.id,b:d.business,s:d.score,t:Date.now()});localStorage.setItem('citedChecks',JSON.stringify(l.slice(0,10)));showMyChecks();}catch(_){}}
+function showMyChecks(){
+  const l=myList().filter(x=>Date.now()-x.t<90*864e5), el=document.getElementById('myChecks'); if(!el)return;
+  if(!l.length||LANG!=='he'){el.innerHTML='';return;}
+  el.innerHTML=`<details style="margin-top:12px;font-size:13.5px"><summary style="cursor:pointer;color:var(--muted)">הבדיקות שלי (${l.length}) · שמורות רק בדפדפן הזה</summary>${l.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px"><a href="/?r=${encodeURIComponent(x.id)}">${esc(x.b)}</a><span style="color:var(--muted)">${x.s==null?'':x.s+'% · '}${new Date(x.t).toLocaleDateString('he-IL')}</span></div>`).join('')}<div style="color:var(--muted);font-size:12px;margin-top:6px">כדי לפתוח ממכשיר אחר: שלחו לעצמכם את קישור התוצאה בוואטסאפ (בכפתור השיתוף).</div></details>`;
+}
+setTimeout(showMyChecks,0);
 // Transparency: position & tone, the sites AI relied on, and every real answer.
 function transparencyHtml(data){
   const he=LANG==='he', box='background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px';

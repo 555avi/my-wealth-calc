@@ -2,6 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>דוח נראוּת AI — Cited</title>
   <meta name="robots" content="noindex">
@@ -60,6 +61,7 @@ const DEMO={demo:true,business:"מרפאת שיניים לדוגמה",category:"
  answers:[{engine:"ChatGPT",question:"רופא שיניים מומלץ בחיפה",mentioned:false,text:"(דוגמה) כמה מרפאות מומלצות בחיפה הן מרפאה א׳ ומרפאה ב׳..."},{engine:"Perplexity",question:"רופא שיניים מומלץ בחיפה",mentioned:true,position:2,sentiment:"positive",quote:"(דוגמה) מרפאת שיניים לדוגמה ידועה ביחס אישי.",text:"(דוגמה) 1. מרפאה א׳ 2. מרפאת שיניים לדוגמה, ידועה ביחס אישי."}]};
 
 function render(r){
+  if(!r.demo&&r.id){try{const l=JSON.parse(localStorage.getItem('citedReports')||'[]').filter(x=>x.id!==r.id);l.unshift({id:r.id,b:r.business,t:Date.now()});localStorage.setItem('citedReports',JSON.stringify(l.slice(0,20)));}catch(_){}}
   if(r.brand){   // agency white-label: their name, logo and color; no Cited branding
     const b=r.brand; document.title='דוח נראוּת AI — '+b.name; document.getElementById('home').style.display='none';
     if(b.color)document.documentElement.style.setProperty('--accent',b.color);

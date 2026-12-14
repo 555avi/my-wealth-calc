@@ -98,7 +98,7 @@ function cors(env) {
   };
 }
 const json = (body, env, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors(env) } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", ...cors(env) } });
 
 // fetch with a hard timeout so a slow upstream can never hang the whole check.
 function tFetch(url, opts, ms = 12000) {
@@ -765,7 +765,17 @@ async function monitorsTable(d) {
   await d.prepare(`CREATE TABLE IF NOT EXISTS monitors (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), business TEXT, domain TEXT, area TEXT,
     email TEXT, active INTEGER DEFAULT 1, next_run TEXT, job_id TEXT, last_report TEXT, prev_report TEXT, fails INTEGER DEFAULT 0)`).run();
 }
+// Data retention: keep only what is needed, for as long as it is needed.
+async function cleanup(env) {
+  const d = await db(env); if (!d) return;
+  const run = (sql) => d.prepare(sql).run().catch(() => {});
+  await run("DELETE FROM results WHERE ts < datetime('now','-90 days')");       // shared results + reports: 90 days
+  await run("DELETE FROM report_jobs WHERE ts < datetime('now','-7 days')");     // in-progress report state
+  await run("DELETE FROM checks WHERE ts < datetime('now','-180 days')");        // anonymous usage log (hashed IP)
+  await run("DELETE FROM bot_leads WHERE ts < datetime('now','-365 days')");     // assistant leads: 12 months
+}
 async function tick(env) {
+  await cleanup(env).catch(() => {});
   if (!env.REPORT_KEY || !env.OPENROUTER_API_KEY || env.MONITOR_ON === "0") return "off";
   const d = await db(env); if (!d) return "no db";
   await monitorsTable(d);
@@ -1211,7 +1221,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v18", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v19", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
