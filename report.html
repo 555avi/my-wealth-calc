@@ -105,6 +105,7 @@ function render(r){window.__R=r;
     <div class="muted">${esc(r.category||'')}${r.area?' · '+esc(r.area):''}</div>
     <div class="row" style="margin-top:14px"><div class="big" style="color:var(--accent)">${r.score}%</div><div>מהתשובות של מנועי ה-AI מזכירות אתכם<br><span class="muted">${r.mentioned} מתוך ${r.total} תשובות · ${r.knows} מתוך ${r.live} מנועים מכירים אתכם</span></div></div>
     <div class="row" style="margin-top:14px;align-items:flex-end">${engines}</div>
+    ${(r.engines_missing||[]).length?`<div class="muted" style="font-size:13px;margin-top:8px">⚠️ ${esc(r.engines_missing.join(', '))} לא ענה בזמן ההפקה, ולכן הציון מחושב לפי ${E.length} מנועים. נשלים אותו בהפקה חוזרת בלי תשלום.</div>`:''}
     ${k.summary?`<div class="txt" style="margin-top:14px">${esc(k.summary)}</div>`:''}
   </div>
   ${quickHtml(r)}

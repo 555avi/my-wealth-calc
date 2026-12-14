@@ -317,7 +317,7 @@ async function judgeAnswer(env, id, { business, domain, question, answer }) {
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}". It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (only businesses that offer the SAME kind of product or service the customer asked about, i.e. real competitors; exclude "${business}"; exclude apps, platforms, marketplaces, delivery services, directories, review sites, search engines, maps, phone numbers, movies, TV shows, people, place names and generic words), in the order they appear. 3) If mentioned: "position" = its place among all businesses named in the answer (1 = first named), "sentiment" = how the answer presents it: "positive", "neutral" or "negative", and "quote" = the single sentence from the answer that mentions it, copied EXACTLY character for character. If not mentioned use null for all three. Return JSON only: {"mentioned":true|false,"competitors":["..."],"position":1|null,"sentiment":"positive"|"neutral"|"negative"|null,"quote":"..."|null}`,
+      input: `A customer asked an AI assistant: "${question}"\nThe AI answered:\n"""${answer.slice(0, 2500)}"""\n\nThe business we track is "${business}"${domain ? ` (website ${domain})` : ""}. It may appear in Hebrew, English or transliterated — treat e.g. "Amazon" and "אמזון" as the SAME business. If the name is also a place, a common word or a general topic, count it as mentioned ONLY when the answer refers to this specific business or organization (by name as an organization, its website, or its activity), not when it just talks about the place or topic. 1) Is this business mentioned or recommended anywhere in the answer? 2) List other REAL businesses/brands named in the answer that a customer could buy from or hire (only businesses that offer the SAME kind of product or service the customer asked about, i.e. real competitors; exclude "${business}"; exclude apps, platforms, marketplaces, delivery services, directories, review sites, search engines, maps, phone numbers, movies, TV shows, people, place names and generic words), in the order they appear. 3) If mentioned: "position" = its place among all businesses named in the answer (1 = first named), "sentiment" = how the answer presents it: "positive", "neutral" or "negative", and "quote" = the single sentence from the answer that mentions it, copied EXACTLY character for character. If not mentioned use null for all three. Return JSON only: {"mentioned":true|false,"competitors":["..."],"position":1|null,"sentiment":"positive"|"neutral"|"negative"|null,"quote":"..."|null}`,
     });
     const p = parseJSON(out);
     if (p && typeof p.mentioned === "boolean") {
@@ -1137,6 +1137,7 @@ async function reportStep(env, b) {
       .then((x) => ({ id: eid, ...x })).catch((e) => ({ id: eid, error: String((e && e.message) || e) }));
     st.settled = st.settled.filter((x) => x.id !== eid).concat([r]);
     await save(b.id, st);
+    if (r.error || !r.total) await notify(env, `⚠️ ${META[eid] ? META[eid].name : eid} לא ענה בהפקת דוח ל-${st.input.business}: ${String(r.error || (r.per || []).map((p) => p.err).find(Boolean) || "0 תשובות").slice(0, 160)}`).catch(() => {});
     return { engine: eid, ok: !r.error, mentions: r.mentions, total: r.total, error: r.error || null };
   }
   if (b.step === "finish") {
@@ -1150,6 +1151,7 @@ async function reportStep(env, b) {
     if (st.basic) r.basic = true;
     delete r.site_text;
     r.type = "report";
+    r.engines_missing = st.engines.filter((id) => !(r.engines || []).some((e) => e.id === id)).map((id) => (META[id] || {}).name || id);   // be honest about engines that did not answer
     if (st.brand) r.brand = st.brand;   // agency white-label
     if (st.prev_id) {
       const prev = await d.prepare("SELECT data FROM results WHERE id = ?").bind(st.prev_id).first().catch(() => null);
@@ -1654,7 +1656,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v28", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v29", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
