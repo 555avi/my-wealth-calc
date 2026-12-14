@@ -56,8 +56,37 @@ async function load(){
     } else if(d.status==="delivered"){
       box.innerHTML=d.report_id?`<b>הדוח מוכן 🎉</b><p>הקישור לדוח פרטי. שמרו אותו, הוא זמין שנתיים.</p><a href="/report.html?id=${esc(d.report_id)}" style="display:inline-block;background:#3b5bfd;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none">לדוח המלא ←</a>`:'<b>השירות פעיל ✓</b>';
     } else box.innerHTML='<b>ההזמנה '+(d.status==="refunded"?'בוטלה והכסף הוחזר':'בוטלה')+'.</b>';
-    clearTimeout(timer); if(wait) timer=setTimeout(load,wait);
+    if(d.owner_url) box.insertAdjacentHTML('beforeend',`<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e4e7ef"><b>עוזר ה-AI שלכם מוכן 🤖</b><p class="muted">בעמוד העוזר: קוד של שורה אחת להדבקה באתר, כל הפניות שהעוזר אוסף, וחיבור להתראות בטלגרם.</p><a href="${esc(d.owner_url)}" style="font-weight:700">לעמוד העוזר ←</a></div>`);
+    if(d.onboard_needed) box.insertAdjacentHTML('beforeend',onboardForm(d));
+    else if(d.onboarded&&["install","done_for_you"].includes(d.product_id)&&d.status!=="delivered") box.insertAdjacentHTML('beforeend','<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e4e7ef"><b>✓ קיבלנו את טופס הפתיחה.</b> אנחנו עובדים על זה, ותקבלו עדכון בוואטסאפ כשהכול באוויר. אין צורך בשיחה.</div>');
+    clearTimeout(timer); if(wait&&!d.onboard_needed) timer=setTimeout(load,wait);
   }catch(e){document.getElementById('box').textContent=e.message||'לא הצלחנו לטעון. נסו לרענן.';}
+}
+const HOW={wordpress:"בלוח הבקרה: משתמשים ← הוספת משתמש ← מייל: EMAIL ← תפקיד: עורך (Editor). אם צריך גם לשנות קוד: מנהל (Administrator).",
+  wix:"בלוח הבקרה: הגדרות ← תפקידים והרשאות ← הזמנת שותפים ← מייל: EMAIL ← תפקיד: מנהל אתר (Website Manager).",
+  shopify:"ניהול החנות: הגדרות ← משתמשים והרשאות ← הוספת עובד ← מייל: EMAIL ← הרשאות: ערכות נושא ודפים.",
+  squarespace:"הגדרות ← הרשאות ← הזמנת שותף ← מייל: EMAIL ← תפקיד: עורך תוכן (Content Editor) או מנהל.",
+  webflow:"הגדרות האתר ← Members / Collaborators ← הזמנה ← מייל: EMAIL.",
+  other:"שלחו למי שבנה לכם את האתר את ההודעה: \"להוסיף את EMAIL כמשתמש עורך באתר\"."};
+function onboardForm(d){
+  const mail=d.collab_email||'המייל שנשלח לכם בוואטסאפ';
+  const opts=[["wordpress","WordPress"],["wix","Wix"],["shopify","Shopify"],["squarespace","Squarespace"],["webflow","Webflow"],["other","אחר / לא יודע"]];
+  setTimeout(()=>{const f=document.getElementById('obf');if(!f)return;const upd=()=>{document.getElementById('obHow').textContent=(HOW[f.platform.value]||HOW.other).replace('EMAIL',mail);};f.platform.onchange=upd;upd();
+    f.onsubmit=async(e)=>{e.preventDefault();const m=document.getElementById('obMsg');m.textContent='שולח…';
+      try{const r=await fetch("https://cited-engine.555666r0.workers.dev/api/order_onboard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({o:q.get('o'),k:q.get('k'),platform:f.platform.value,access:f.access.checked,facts:f.facts.value,gbp:f.gbp.value,notes:f.notes.value})});
+        const x=await r.json(); if(!r.ok||x.error)throw new Error(x.error||''); load();}catch(err){m.textContent=err.message||'משהו השתבש. נסו שוב.';}};},0);
+  const needsAccess=["install","done_for_you"].includes(d.product_id);
+  return `<form id="obf" style="margin-top:14px;padding-top:14px;border-top:1px solid #e4e7ef;display:grid;gap:8px">
+    <b>שלב 2: טופס פתיחה (2 דקות, בלי שיחות)</b>
+    <label class="muted" style="font-size:14px">על מה בנוי האתר?</label>
+    <select name="platform" style="font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef">${opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>
+    ${needsAccess?`<div style="background:#f1f3f9;border-radius:10px;padding:10px;font-size:14px"><b>איך נותנים לנו גישה בלי למסור סיסמה:</b><div id="obHow" style="margin-top:4px"></div></div>
+    <label style="font-size:14px"><input type="checkbox" name="access"> הוספתי את המייל כמשתמש באתר</label>`:'<input type="hidden" name="access">'}
+    <label class="muted" style="font-size:14px">על העסק${d.product_id!=="install"?' (מזה עוזר ה-AI ידע לענות ללקוחות)':''}: שירותים, מחירים, שעות, כתובת, טלפון, חניה, מה מייחד אתכם</label>
+    <textarea name="facts" rows="6" required minlength="40" style="font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"></textarea>
+    <input name="gbp" placeholder="קישור לפרופיל העסק בגוגל (אם יש)" dir="ltr" style="font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef">
+    <textarea name="notes" rows="2" placeholder="משהו שחשוב שנדע? (לא חובה)" style="font:inherit;padding:10px;border-radius:10px;border:1px solid #e4e7ef"></textarea>
+    <button style="background:#3b5bfd;color:#fff;border:none;border-radius:12px;padding:12px;font:inherit;font-weight:700;cursor:pointer">שליחה</button><div id="obMsg" class="muted"></div></form>`;
 }
 load();
 </script>

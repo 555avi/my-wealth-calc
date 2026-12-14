@@ -79,6 +79,7 @@
           <input name="seller_address" placeholder="כתובת">
           <input name="seller_email" placeholder="מייל לפניות" dir="ltr">
           <input name="seller_phone" placeholder="טלפון / וואטסאפ" dir="ltr">
+          <input name="collab_email" placeholder="מייל שלקוחות מוסיפים כמשתמש באתר שלהם (להתקנות)" dir="ltr">
           <textarea name="pay_text" rows="3" placeholder="הוראות תשלום (כשאין קישור תשלום): מוצגות ללקוח בעמוד ההזמנה ונשלחות בוואטסאפ" style="grid-column:1/-1"></textarea>
           <div class="mut" style="grid-column:1/-1">קישורי תשלום לכל מוצר (מחברת הסליקה). אם יש קישור, הלקוח עובר אליו מיד אחרי ההזמנה. {order} יוחלף במספר ההזמנה.</div>
           <input name="pay_url_report" placeholder="קישור תשלום · דוח מלא ₪690" dir="ltr">
@@ -291,7 +292,7 @@ async function loadOrd(){
       if(o.status==="paid"||o.status==="delivered") a.push(`<a href="#" onclick="if(confirm('לסמן שהכסף הוחזר ללקוח? זכור לבטל גם את התשלום בלשונית כספים.'))setOrd('${o.id}','refunded');return false" style="color:var(--mut)">הוחזר כסף</a>`);
       return a.join(" · ");};
     el.innerHTML=`<div class="box">${table([["מס׳",o=>`<b dir="ltr">${esc(o.id)}</b><br><span class="mut">${day(o.ts)}</span>`],["מוצר",o=>esc((CAT[o.product]||{}).name||o.product)+"<br>"+money(o.price,"ILS")],
-      ["עסק",o=>esc(o.business)+(o.domain?`<br><span class="mut" dir="ltr">${esc(o.domain)}</span>`:"")+(o.note?`<br><span class="mut">${esc(o.note)}</span>`:"")],
+      ["עסק",o=>esc(o.business)+(o.domain?`<br><span class="mut" dir="ltr">${esc(o.domain)}</span>`:"")+(o.note?`<br><span class="mut">${esc(o.note)}</span>`:"")+(o.onboard?(()=>{let x={};try{x=JSON.parse(o.onboard)}catch(_){}return `<details><summary class="mut">טופס פתיחה (${esc(x.platform||"")}${x.access?" · גישה ✓":""})</summary><div style="white-space:pre-wrap;font-size:13px">${esc(x.facts||"")}${x.gbp?"\nגוגל: "+esc(x.gbp):""}${x.notes?"\nהערות: "+esc(x.notes):""}</div></details>`;})():"")],
       ["לקוח",o=>esc(o.name)+"<br>"+`<a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>`+(o.email?"<br>"+esc(o.email):"")],
       ["מצב",o=>`<b style="color:${(OST[o.status]||[])[1]}">${(OST[o.status]||[o.status])[0]}</b>`],["הצעד הבא",next]],r.orders)}</div>
       ${PAYTEXT?"":'<div class="box" style="border-color:#f5c26b">לפני ששולחים בקשת תשלום: מלא בלשונית <a href="#" onclick="show(\'set\');return false">הגדרות</a> את הוראות התשלום.</div>'}

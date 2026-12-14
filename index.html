@@ -385,9 +385,9 @@
           <button class="btn2 btnghost" data-plan="monitor">הזמינו מעקב</button>
         </div>
         <div class="box plan" style="margin:0">
-          <h3>עושים בשבילכם</h3><div class="price">₪1,490</div><div class="per">לחודש · כולל דוח מלא בחודש הראשון</div>
+          <h3>עושים בשבילכם</h3><div class="price">₪1,490</div><div class="per">לחודש · דוח מלא + עוזר AI + אנחנו מיישמים · בלי שיחות</div>
           <ul><li>כל מה שבמעקב החודשי</li><li>אנחנו מיישמים באתר: Schema, שאלות ותשובות, עמודים</li><li>רישום באתרים שה-AI מצטט</li><li>פרופיל גוגל ובקשות ביקורת אוטומטיות</li></ul>
-          <button class="btn2 btnghost" data-plan="done_for_you">דברו איתנו</button>
+          <button class="btn2 btnghost" data-plan="done_for_you">הזמינו</button>
         </div>
       </div>
       <div class="box wl">
@@ -716,7 +716,7 @@ document.getElementById('area').addEventListener('keydown',e=>{if(e.key==='Enter
 const LEAD="https://cited-engine.555666r0.workers.dev/api/lead";
 const sendBtn=document.getElementById('send'); if(sendBtn) sendBtn.onclick=()=>openOrder('report');
 document.querySelectorAll("[data-plan]").forEach(b=>b.onclick=()=>openOrder(b.getAttribute("data-plan")));
-const PRODUCTS_UI={install:["מתקינים בשבילכם את התיקונים","₪590 · חד-פעמי · אחרי שתזמינו אותנו כשותפים לאתר (בלי למסור סיסמה)"],report:["דוח נראוּת מלא","₪690 · חד-פעמי"],report_basic:["דוח בסיסי (בלי בדיקת אתר)","₪129 · חד-פעמי · 5 מנועים, 3 שאלות"],monitor:["מעקב חודשי","₪249 לחודש · מתחיל אחרי דוח מלא"],bundle:["חבילת צמיחה: מעקב + עוזר AI","₪399 לחודש · מתחיל אחרי דוח מלא"],done_for_you:["עושים בשבילכם","₪1,490 לחודש · נחזור אליכם לשיחת התאמה"]};
+const PRODUCTS_UI={install:["מתקינים בשבילכם את התיקונים","₪590 · חד-פעמי · אחרי שתזמינו אותנו כשותפים לאתר (בלי למסור סיסמה)"],report:["דוח נראוּת מלא","₪690 · חד-פעמי"],report_basic:["דוח בסיסי (בלי בדיקת אתר)","₪129 · חד-פעמי · 5 מנועים, 3 שאלות"],monitor:["מעקב חודשי","₪249 לחודש · מתחיל אחרי דוח מלא"],bundle:["חבילת צמיחה: מעקב + עוזר AI","₪399 לחודש · מתחיל אחרי דוח מלא"],done_for_you:["עושים בשבילכם","₪1,490 לחודש · אחרי התשלום טופס פתיחה קצר, בלי שיחות"]};
 function openOrder(p){
   if(!PRODUCTS_UI[p])p='report';
   const f=document.getElementById('orderForm'); f.product.value=p;

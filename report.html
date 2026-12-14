@@ -214,8 +214,18 @@ function toggleChat(){const c=document.getElementById('chat'),o=c.style.display=
     document.getElementById('chatChips').innerHTML=chips.map(t=>`<button type="button">${t}</button>`).join('');
     document.querySelectorAll('#chatChips button').forEach(b=>b.onclick=()=>{document.getElementById('chatI').value=b.textContent;document.getElementById('chatF').requestSubmit();});}
   if(!o)document.getElementById('chatI').focus();}
-function addMsg(who,t){const L=document.getElementById('chatLs'),d=document.createElement('div');d.className='m '+(who==='u'?'u':'a');d.innerHTML=esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*/gm,'');
-  if(who==='a'&&t.length>160){const c=document.createElement('button');c.type='button';c.className='copy';c.style.cssText='display:block;margin-top:6px';c.textContent='העתקה';c.onclick=()=>{navigator.clipboard.writeText(t.replace(/\*\*/g,''));c.textContent='הועתק ✓';};d.appendChild(c);}
+function fmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#+\s*/gm,'');}
+function addMsg(who,t){const L=document.getElementById('chatLs'),d=document.createElement('div');d.className='m '+(who==='u'?'u':'a');
+  if(who!=='u'){   // text to copy arrives in <<<COPY title>>> ... <<<END>>> blocks: each gets its own box and button
+    const parts=t.split(/(<<<COPY[^>]*>>>[\s\S]*?(?:<<<END>>>|$))/g);
+    parts.forEach(p=>{const m=p.match(/^<<<COPY\s*([^>]*)>>>([\s\S]*?)(?:<<<END>>>)?$/);
+      if(!m){if(p.trim()){const x=document.createElement('div');x.innerHTML=fmt(p.trim());d.appendChild(x);}return;}
+      const body=m[2].trim().replace(/\*\*/g,''), box=document.createElement('div');
+      box.style.cssText='background:#fff;border:1px solid #c7d2fe;border-radius:10px;padding:8px 10px;margin:8px 0';
+      box.innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px"><b style="font-size:13px;color:var(--accent)">${esc(m[1].trim()||'להעתקה')}</b><button type="button" class="copy">העתקה</button></div><div style="white-space:pre-wrap;font-size:14px">${esc(body)}</div>`;
+      box.querySelector('button').onclick=function(){navigator.clipboard.writeText(body);this.textContent='הועתק ✓';};
+      d.appendChild(box);});
+  } else d.textContent=t;
   L.appendChild(d);L.scrollTop=L.scrollHeight;return d;}
 document.getElementById('chatBtn').onclick=toggleChat;
 if(window.__R)document.getElementById('chatBtn').hidden=!!window.__R.brand;
