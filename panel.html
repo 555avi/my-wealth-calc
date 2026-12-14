@@ -298,7 +298,7 @@ async function loadOrd(){
       <div class="mut" style="margin-top:8px">כשמסמנים "שולם", הדוח נוצר לבד (כמה דקות עד שעה) ונשלח ללקוח בעמוד ההזמנה שלו. במעקב ובחבילה, הלקוח נכנס גם למעקב החודשי אוטומטית.</div>`;
   }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
 }
-function genLink(o){const q=new URLSearchParams({biz:o.business||"",domain:o.domain||"",area:o.area||"",email:o.email||"",phone:o.phone||"",order:o.id});return "/admin.html?"+q.toString();}
+function genLink(o){const q=new URLSearchParams({field:o.field||"",biz:o.business||"",domain:o.domain||"",area:o.area||"",email:o.email||"",phone:o.phone||"",order:o.id});return "/admin.html?"+q.toString();}
 async function retryOrd(id){try{await api({step:"order_retry",id});msg("ההפקה התחילה מחדש");loadOrd();}catch(e){msg(e.message,true);}}
 async function setOrd(id,status,extra){try{await api({step:"order_set",id,status,...(extra||{})});loadOrd();}catch(e){msg(e.message,true);}}
 function askPay(id){const o=ORDERS[id]; if(!PAYTEXT){show('set');msg("קודם ממלאים הוראות תשלום",true);return;}

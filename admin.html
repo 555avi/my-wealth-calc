@@ -31,6 +31,7 @@
   </form>
   <input id="biz" placeholder="שם העסק">
   <input id="domain" placeholder="כתובת האתר" dir="ltr">
+  <input id="field" placeholder="מה העסק מוכר / עושה (חובה, למשל: גלידריה)">
   <input id="area" placeholder="אזור (לא חובה)">
   <input id="cemail" placeholder="מייל הלקוח (כדי למצוא את הדוח שוב)" dir="ltr">
   <input id="cphone" placeholder="טלפון הלקוח (כדי לשלוח לו בוואטסאפ)" dir="ltr">
@@ -61,7 +62,7 @@
 const API="https://cited-engine.555666r0.workers.dev/api/report";
 const $=(i)=>document.getElementById(i), log=(t)=>{$('log').textContent+=t+"\n";};
 const QP=new URLSearchParams(location.search);
-for(const [q,id] of [["biz","biz"],["domain","domain"],["area","area"],["email","cemail"],["phone","cphone"]]) if(QP.get(q)) $(id).value=QP.get(q);
+for(const [q,id] of [["field","field"],["biz","biz"],["domain","domain"],["area","area"],["email","cemail"],["phone","cphone"]]) if(QP.get(q)) $(id).value=QP.get(q);
 try{$('key').value=localStorage.getItem('citedKey')||'';if($('key').value)$('key').autocomplete='current-password';}catch(_){}
 $('kcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('key').value.trim());$('ksaved').textContent='הועתק';}catch(_){$('ksaved').textContent='לא הועתק';}};
 async function step(body){
@@ -69,13 +70,13 @@ async function step(body){
   const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||("HTTP "+r.status)); return d;
 }
 $('go').onclick=async()=>{
-  if(!$('key').value.trim()||!$('biz').value.trim()){log("חסר מפתח או שם עסק.");return;}
+  if(!$('key').value.trim()||!$('biz').value.trim()||!$('field').value.trim()){log("חסר מפתח, שם עסק או מה העסק מוכר.");return;}
   try{localStorage.setItem('citedKey',$('key').value.trim());}catch(_){}
   $('go').disabled=true; $('log').textContent="";
   try{
     log("1/3 · קוראים את האתר ומנסחים שאלות…");
     const brand=$('bname').value.trim()?{name:$('bname').value.trim(),logo:$('blogo').value.trim(),color:$('bcolor').value.trim()}:null;
-    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value,brand,email:$('cemail').value.trim(),phone:$('cphone').value.trim()});
+    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value,field:$('field').value.trim(),brand,email:$('cemail').value.trim(),phone:$('cphone').value.trim()});
     log(`   ${s.questions.length} שאלות · תחום: ${s.category}`);
     log("2/3 · שואלים את המנועים:");
     for(const e of s.engines){

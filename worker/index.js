@@ -902,12 +902,12 @@ async function tick(env) {
   let reuse = null;
   if (due.last_report) {
     const prev = await d.prepare("SELECT data FROM results WHERE id = ?").bind(due.last_report).first().catch(() => null);
-    if (prev) reuse = (JSON.parse(prev.data).questions || []).map((q) => q.question);
+    if (prev) { const pd = JSON.parse(prev.data); reuse = (pd.questions || []).map((q) => q.question); due.category = pd.category || ""; due.field = pd.field || ""; }
   }
   try {
     let brand = null;
     if (due.last_report) { const pr = await d.prepare("SELECT data FROM results WHERE id = ?").bind(due.last_report).first().catch(() => null); if (pr) brand = JSON.parse(pr.data).brand || null; }
-    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse, brand, email: due.email });
+    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse, category: due.category, field: due.field, brand, email: due.email });
     await d.prepare("UPDATE monitors SET job_id = ? WHERE id = ?").bind(s.id, due.id).run();
     return "started " + s.id;
   } catch (e) {
@@ -1121,8 +1121,8 @@ async function reportStep(env, b) {
     if (!input.business) throw new Error("business is required");
     const n = b.basic ? 3 : Math.min(Number(b.questions || env.REPORT_QUESTIONS || 10), 15);
     const ids = liveEngineIds(env);
-    const prep = await prepare(env, input, n, ids[0] || "gemini");
-    if (Array.isArray(b.reuse_questions) && b.reuse_questions.length) prep.questions = b.reuse_questions.slice(0, 15);   // monthly: same questions, comparable
+    const reuse = Array.isArray(b.reuse_questions) && b.reuse_questions.length ? b.reuse_questions.slice(0, 15) : null;   // monthly: same questions, comparable
+    const prep = await prepare(env, { ...input, plan: reuse ? { category: b.category || input.field || input.business, questions: reuse } : null }, reuse ? reuse.length : n, ids[0] || "gemini");
     const id = newId();
     const brand = b.brand && b.brand.name ? { name: String(b.brand.name).slice(0, 60), logo: /^https:\/\//.test(b.brand.logo || "") ? String(b.brand.logo).slice(0, 300) : "", color: /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "" } : null;
     const contact = { email: String(b.email || "").trim().slice(0, 120), phone: String(b.phone || "").replace(/[^\d+]/g, "").slice(0, 16) };
