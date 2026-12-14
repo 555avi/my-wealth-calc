@@ -1019,7 +1019,8 @@ async function adminStep(env, b) {
         by_product: await all("SELECT product, currency, ROUND(SUM(amount),2) total, COUNT(*) n FROM payments WHERE void = 0 GROUP BY product, currency ORDER BY total DESC") },
       spend_usd: { month: ((await one("SELECT ROUND(SUM(usd),4) n FROM spend WHERE day >= date('now','start of month')")) || {}).n || 0,
         all: ((await one("SELECT ROUND(SUM(usd),4) n FROM spend")) || {}).n || 0,
-        by_day: await all("SELECT day, ROUND(SUM(usd),4) usd, COUNT(*) calls FROM spend WHERE day >= date('now','-30 days') GROUP BY day ORDER BY day DESC") },
+        by_day: await all("SELECT day, ROUND(SUM(usd),4) usd, COUNT(*) calls FROM spend WHERE day >= date('now','-30 days') GROUP BY day ORDER BY day DESC"),
+        by_model: await all("SELECT what, ROUND(SUM(usd),4) usd, COUNT(*) calls, ROUND(AVG(usd),5) avg FROM spend WHERE day >= date('now','-30 days') GROUP BY what ORDER BY usd DESC") },
       recent_checks: await all("SELECT ts, business, domain, area, score, ok FROM checks ORDER BY id DESC LIMIT 15"),
     };
   }
