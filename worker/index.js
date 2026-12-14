@@ -208,7 +208,8 @@ async function callOpenRouter(env, { model, input, jsonOut, web = false, withSou
   const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900, usage: { include: true } };
   if (jsonOut) body.response_format = { type: "json_object" };
   if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: Number(env.WEB_RESULTS || 3) }]; // web results are billed per result
-  if (model.startsWith("x-ai/")) body.reasoning = { enabled: false };   // a recommendation answer needs no long hidden reasoning
+  if (model.startsWith("x-ai/")) body.reasoning = { enabled: false };
+  if (model.startsWith("perplexity/")) body.web_search_options = { search_context_size: "low" };   // cheapest search tier   // a recommendation answer needs no long hidden reasoning
   for (let i = 0; i < 2; i++) {
     const r = await tFetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -1661,7 +1662,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v30", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v31", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
