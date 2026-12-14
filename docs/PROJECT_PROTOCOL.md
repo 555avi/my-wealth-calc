@@ -66,7 +66,7 @@ TopAnswer בודק אם מנועי AI (ChatGPT, Claude, Gemini, Perplexity, Grok
 - `OPENROUTER_API_KEY` — קיים. 5 המנועים בדוח בתשלום. **היתרה אפס, צריך $10.**
 - `GEMINI_API_KEY` — קיים (מתחיל ב-AQ.). Gemini free tier: הבדיקה החינמית, הבודק וניסוח השאלות.
 - `REPORT_KEY` — **חסר.** סיסמה להפקת דוחות ול-cron. בלעדיו אין דוחות ואין מעקב.
-- `TELEGRAM_BOT_TOKEN` (סוד) + `TELEGRAM_BOT_NAME` (משתנה, שם הבוט) — חסרים. התראות למייסד ולבעלי עסקים; חיבור דרך admin.html ("חבר טלגרם") ועמוד הלידים.
+- `TELEGRAM_BOT_TOKEN` (סוד) + `TELEGRAM_BOT_NAME` = TopAnswerAlertsBot (נוצר 14.12, הוגדר). `TELEGRAM_BOT_TOKEN` — חסר. התראות למייסד ולבעלי עסקים; חיבור דרך admin.html ("חבר טלגרם") ועמוד הלידים.
 - `TURNSTILE_SECRET` (+ TS_SITEKEY ב-index.html) — חסרים. הגנה מבוטים.
 - `BREVO_API_KEY` — חסר. שליחת מיילים, תלוי בדומיין.
 - משתנים ב-wrangler.jsonc: N_QUESTIONS=3, RUNS=1, DAILY_LIMIT=3, GLOBAL_DAILY_CAP=150.
