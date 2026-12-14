@@ -1,4 +1,4 @@
-# CLAUDE.md — Cited
+# CLAUDE.md — TopAnswer
 
 Read `docs/PROJECT_PROTOCOL.md` first: it is the single source of truth (product, tiers, architecture,
 API, secrets, decisions log, pending founder actions, planned ideas).

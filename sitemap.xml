@@ -1,50 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://mycapitalcalc.com/</loc>
+    <loc>https://topanswerai.com/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="he" href="https://mycapitalcalc.com/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://mycapitalcalc.com/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="he" href="https://topanswerai.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://topanswerai.com/?lang=en"/>
   </url>
   <url>
-    <loc>https://mycapitalcalc.com/geo/accountants.html</loc>
+    <loc>https://topanswerai.com/geo/accountants.html</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mycapitalcalc.com/geo/plumbers.html</loc>
+    <loc>https://topanswerai.com/geo/plumbers.html</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mycapitalcalc.com/geo/lawyers.html</loc>
+    <loc>https://topanswerai.com/geo/lawyers.html</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mycapitalcalc.com/geo/dentists.html</loc>
+    <loc>https://topanswerai.com/geo/dentists.html</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mycapitalcalc.com/geo/garages.html</loc>
+    <loc>https://topanswerai.com/geo/garages.html</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mycapitalcalc.com/geo/restaurants.html</loc>
+    <loc>https://topanswerai.com/geo/restaurants.html</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
-  <url><loc>https://mycapitalcalc.com/method.html</loc><changefreq>monthly</changefreq></url>
-  <url><loc>https://mycapitalcalc.com/reviews.html</loc><changefreq>monthly</changefreq></url>
-  <url><loc>https://mycapitalcalc.com/assistant.html</loc><changefreq>monthly</changefreq></url>
+  <url><loc>https://topanswerai.com/method.html</loc><changefreq>monthly</changefreq></url>
+  <url><loc>https://topanswerai.com/reviews.html</loc><changefreq>monthly</changefreq></url>
+  <url><loc>https://topanswerai.com/assistant.html</loc><changefreq>monthly</changefreq></url>
 </urlset>

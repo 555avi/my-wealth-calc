@@ -1,10 +1,10 @@
-# Cited
+# TopAnswer
 
-> Cited is a free AI-visibility (GEO) checker for the Hebrew / Israeli market. It measures how
+> TopAnswer is a free AI-visibility (GEO) checker for the Hebrew / Israeli market. It measures how
 > well AI engines — ChatGPT, Claude, Gemini, Perplexity and Grok — know and recommend a
 > business when customers ask for a recommendation in its field, and what to do to appear more.
 
-## What Cited does
+## What TopAnswer does
 - Free check (no signup, no cost): a 16-point technical audit of the business website for AI
   readiness (AI crawler access in robots.txt and at the firewall, readable text, Schema.org,
   FAQ, phone, area, llms.txt, sitemap) with ready-to-paste fixes, plus whether Gemini knows the
@@ -16,9 +16,9 @@
 - Monthly monitoring (paid): the full report every month on the same questions, with what changed.
 - AI website assistant (paid, monthly): a chat on the business website that answers visitors 24/7
   only from facts the business provided, and routes bookings to the business. Free 14-day trial,
-  self-serve in two minutes: https://mycapitalcalc.com/assistant.html
+  self-serve in two minutes: https://topanswerai.com/assistant.html
 - Free Google review request tool: ready WhatsApp/SMS/email message and a printable QR card:
-  https://mycapitalcalc.com/reviews.html
+  https://topanswerai.com/reviews.html
 
 ## Who it is for
 - Business owners in Israel who want to be recommended by AI assistants.
@@ -27,7 +27,7 @@
 - נראוּת AI · קידום AI · שיווק AI לעסקים · GEO (Generative Engine Optimization) · AEO (Answer Engine Optimization)
 
 ## Site
-- Home and free check: https://mycapitalcalc.com/
-- How we measure: https://mycapitalcalc.com/method.html
-- Sample full report (fictional business): https://mycapitalcalc.com/report.html?demo=1
-- Guides by field: https://mycapitalcalc.com/geo/dentists.html (also lawyers, accountants, plumbers, garages, restaurants)
+- Home and free check: https://topanswerai.com/
+- How we measure: https://topanswerai.com/method.html
+- Sample full report (fictional business): https://topanswerai.com/report.html?demo=1
+- Guides by field: https://topanswerai.com/geo/dentists.html (also lawyers, accountants, plumbers, garages, restaurants)

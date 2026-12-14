@@ -1,4 +1,4 @@
-# Cited — we welcome AI crawlers (this site wants to be cited by AI)
+# TopAnswer — we welcome AI crawlers (this site wants to be cited by AI)
 User-agent: *
 Allow: /
 User-agent: GPTBot
@@ -18,4 +18,4 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://mycapitalcalc.com/sitemap.xml
+Sitemap: https://topanswerai.com/sitemap.xml

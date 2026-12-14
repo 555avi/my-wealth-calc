@@ -5,7 +5,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Cited — הפקת דוח</title>
+  <title>TopAnswer — הפקת דוח</title>
   <style>
     body{margin:0;background:#f6f7fb;color:#0f172a;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.7}
     .wrap{max-width:560px;margin:0 auto;padding:24px 18px}
@@ -67,7 +67,7 @@ $('go').onclick=async()=>{
     }
     log("3/3 · מנתחים וכותבים תוכן מוכן…");
     const f=await step({step:"finish",id:s.id});
-    const link="https://mycapitalcalc.com/report.html?id="+f.id;
+    const link="https://topanswerai.com/report.html?id="+f.id;
     log(`מוכן! ציון ${f.score}%${f.kit?"":" (בלי תוכן מוכן — כתיבת התוכן נכשלה)"}\n${link}`);
     if($('mon').checked){await step({step:"monitor_add",business:$('biz').value,domain:$('domain').value,area:$('area').value,email:$('email').value,last_report:f.id});log("נוסף למעקב חודשי. הדוח הבא ייווצר לבד בעוד 30 יום.");}
     window.open(link,"_blank");

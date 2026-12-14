@@ -8,7 +8,7 @@
     { "binding": "DB", "database_name": "cited-db", "database_id": "758e5574-3010-40c4-9f3f-599535db16d5" }
   ],
   "vars": {
-    "ALLOW_ORIGIN": "https://mycapitalcalc.com",
+    "ALLOW_ORIGIN": "https://topanswerai.com,https://www.topanswerai.com,https://mycapitalcalc.com",
     "N_QUESTIONS": "3",
     "RUNS": "1",
     "DAILY_LIMIT": "3",

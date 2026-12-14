@@ -1,4 +1,4 @@
-// Cited — AI visibility engine (Cloudflare Worker)
+// TopAnswer — AI visibility engine (Cloudflare Worker)
 // Multi-engine REAL check: read the business's site, generate the questions customers
 // actually ask, query every AI engine we have access to LIVE, and detect whether the
 // business is mentioned vs competitors. Each engine shows its own real score.
@@ -90,9 +90,14 @@ async function overLimit(request, env, bucket = "check") {
   return false;
 }
 
+// Several site origins are allowed (new domain + old one during the move). The request's Origin is
+// echoed back only if it is on the list.
+let REQ_ORIGIN = "";
 function cors(env) {
+  const list = String(env.ALLOW_ORIGIN || D.ALLOW_ORIGIN).split(",").map((x) => x.trim());
   return {
-    "Access-Control-Allow-Origin": env.ALLOW_ORIGIN || D.ALLOW_ORIGIN,
+    "Access-Control-Allow-Origin": list.includes(REQ_ORIGIN) ? REQ_ORIGIN : list[0],
+    "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Report-Key",
   };
@@ -264,7 +269,7 @@ async function fetchSite(domain) {
   let url = domain.trim();
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
   try {
-    const r = await tFetch(url, { headers: { "User-Agent": "CitedBot/1.0 (+https://mycapitalcalc.com)" } }, 8000);
+    const r = await tFetch(url, { headers: { "User-Agent": "TopAnswerBot/1.0 (+https://topanswerai.com)" } }, 8000);
     if (!r.ok) return "";
     let html = await r.text();
     html = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -346,7 +351,7 @@ const AI_BOTS = [
   ["ClaudeBot", "Claude"], ["Claude-SearchBot", "Claude (חיפוש)"], ["PerplexityBot", "Perplexity"],
   ["Google-Extended", "Gemini"], ["Applebot-Extended", "Apple AI"],
 ];
-const UA = "Mozilla/5.0 (compatible; CitedBot/1.0; +https://mycapitalcalc.com/method.html)";
+const UA = "Mozilla/5.0 (compatible; TopAnswerBot/1.0; +https://topanswerai.com/method.html)";
 
 function siteBase(domain) {
   let u = (domain || "").trim();
@@ -795,7 +800,7 @@ async function tick(env) {
       const f = await reportStep(env, { step: "finish", id: m.job_id });
       await d.prepare("UPDATE monitors SET job_id = NULL, fails = 0, prev_report = last_report, last_report = ?, next_run = datetime('now','+30 days') WHERE id = ?").bind(f.id, m.id).run();
       const c = f.changes;
-      await notify(env, `📊 דוח חודשי מוכן: ${m.business}\nציון ${f.score}%${c ? ` (לפני: ${c.score_before}%)` : ""}${c && c.overtaking.length ? `\n⚠️ עוקפים: ${c.overtaking.map((o) => o.name).join(", ")}` : ""}\nhttps://mycapitalcalc.com/report.html?id=${f.id}`);
+      await notify(env, `📊 דוח חודשי מוכן: ${m.business}\nציון ${f.score}%${c ? ` (לפני: ${c.score_before}%)` : ""}${c && c.overtaking.length ? `\n⚠️ עוקפים: ${c.overtaking.map((o) => o.name).join(", ")}` : ""}\nhttps://topanswerai.com/report.html?id=${f.id}`);
       return "finished " + f.id;
     } catch (e) {
       await d.prepare("UPDATE monitors SET job_id = NULL, fails = fails + 1, next_run = datetime('now','+1 day') WHERE id = ?").bind(m.id).run();
@@ -957,7 +962,7 @@ function reportHtml(d) {
     <h3>שאלות לקוחות</h3><ul>${qs}</ul>
     ${comp ? `<h3>מתחרים שה-AI מזכיר</h3><ul>${comp}</ul>` : ""}
     <h3>מה לעשות כדי לשפר</h3><ul>${adv}</ul>
-    <p style="color:#888;font-size:12px">נבדק ב-${esc((d.checked_at || "").slice(0, 10))} · Cited · mycapitalcalc.com</p>
+    <p style="color:#888;font-size:12px">נבדק ב-${esc((d.checked_at || "").slice(0, 10))} · TopAnswer · topanswerai.com</p>
   </div>`;
 }
 
@@ -978,9 +983,9 @@ async function saveLead(env, { email, business, score, consent, plan, data }) {
         method: "POST",
         headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({
-          sender: { name: "Cited", email: env.SENDER_EMAIL || "report@mycapitalcalc.com" },
+          sender: { name: "TopAnswer", email: env.SENDER_EMAIL || "report@topanswerai.com" },
           to: [{ email }],
-          subject: "דוח נראוּת ה-AI המלא שלך — Cited",
+          subject: "דוח נראוּת ה-AI המלא שלך — TopAnswer",
           htmlContent: reportHtml(data),
         }),
       }, 12000);
@@ -1082,6 +1087,7 @@ async function logCheck(env, request, input, result, error) {
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(tick(env).catch((e) => console.log("tick failed", String(e)))); },
   async fetch(request, env, ctx) {
+    REQ_ORIGIN = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
 
@@ -1158,7 +1164,7 @@ export default {
       await d.prepare("INSERT INTO bots (id, business, facts, contact, email, trial_until, owner_key) VALUES (?,?,?,?,?,datetime('now','+14 days'),?)").bind(id, business, facts, contact, email, ok).run();
       await d.prepare("INSERT INTO leads (email, business, plan, consent, source) VALUES (?,?,?,?,?)").bind(email, business, "assistant-trial", b.consent ? 1 : 0, "assistant").run().catch(() => {});
       const job = notify(env, `🤖 עוזר AI חדש בניסיון: ${business}\n${email}`); if (ctx && ctx.waitUntil) ctx.waitUntil(job);
-      return json({ ok: true, id, trial_days: 14, owner_url: `https://mycapitalcalc.com/owner.html?bot=${id}&k=${ok}`, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
+      return json({ ok: true, id, trial_days: 14, owner_url: `https://topanswerai.com/owner.html?bot=${id}&k=${ok}`, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
     }
     if (url.pathname === "/api/report" && request.method === "POST") {
       if (!env.REPORT_KEY || request.headers.get("X-Report-Key") !== env.REPORT_KEY) return json({ error: "unauthorized" }, env, 401);
@@ -1198,7 +1204,7 @@ export default {
           if (/\[מלאו/.test(facts)) return json({ error: "יש במידע שדות [מלאו…] שלא הושלמו. השלימו אותם קודם, כדי שהעוזר לא יענה עם חורים." }, env, 400);
           const id = newId(), okey = newId() + newId();
           await d.prepare("INSERT INTO bots (id, business, facts, contact, owner_key) VALUES (?,?,?,?,?)").bind(id, String(b.business || "").trim().slice(0, 80), facts.slice(0, 8000), String(b.contact || "").trim().slice(0, 200), okey).run();
-          return json({ ok: true, id, owner_url: `https://mycapitalcalc.com/owner.html?bot=${id}&k=${okey}`, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
+          return json({ ok: true, id, owner_url: `https://topanswerai.com/owner.html?bot=${id}&k=${okey}`, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
         }
         return json(await reportStep(env, b), env);
       }
@@ -1221,7 +1227,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v19", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v20", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

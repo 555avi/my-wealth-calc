@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Builds category landing pages under /geo/<slug>.html for Cited.
+// Builds category landing pages under /geo/<slug>.html for TopAnswer.
 // Each page: real Hebrew content for that field, FAQ + breadcrumb schema, a CTA to the
 // free checker, and internal links to the other category pages. Run: node tools/build_geo_pages.js
 const fs = require("fs");
 const path = require("path");
 
-const SITE = "https://mycapitalcalc.com";
+const SITE = "https://topanswerai.com";
 const OUT = path.join(__dirname, "..", "geo");
 
 // Each category has genuinely distinct content so the pages are useful, not thin doorways.
@@ -17,7 +17,7 @@ const CATS = [
     qs: ["רואה חשבון מומלץ לעסק קטן", "כמה עולה רואה חשבון לעצמאי", "איך בוחרים רואה חשבון אמין"],
     faq: [
       ["למה חשוב לרואה חשבון להופיע בתשובות AI?", "כי יותר ויותר בעלי עסקים שואלים את ה-AI במקום לחפש בגוגל. אם ה-AI לא מזכיר אתכם כשמבקשים המלצה, הלקוח פונה למי שכן מוזכר."],
-      ["מה הכי משפיע על נראוּת של משרד ראיית חשבון ב-AI?", "תוכן ברור באתר שעונה על שאלות לקוחות, ביקורות אמיתיות, ונוכחות עקבית במקורות שה-AI סומך עליהם. בדיקת Cited מראה בדיוק איפה אתם עומדים."],
+      ["מה הכי משפיע על נראוּת של משרד ראיית חשבון ב-AI?", "תוכן ברור באתר שעונה על שאלות לקוחות, ביקורות אמיתיות, ונוכחות עקבית במקורות שה-AI סומך עליהם. בדיקת TopAnswer מראה בדיוק איפה אתם עומדים."],
       ["כמה זמן לוקח לשפר נראוּת AI?", "זה נבנה על פני שבועות — ה-AI צריך לסרוק מחדש את המקורות. ככל שמתחילים מוקדם, כך תופסים את המקום לפני המתחרים."],
     ],
   },
@@ -49,7 +49,7 @@ const CATS = [
     why: "מרפאת שיניים חיה ממטופלים חדשים מקומיים. כשה-AI ממליץ עליכם בשאלות על השתלות, יישור או טיפול שורש, אתם מקבלים זרם פניות קבוע — בלי לשלם על כל קליק.",
     qs: ["רופא שיניים מומלץ באזור", "כמה עולה השתלת שן", "מרפאת שיניים עם מימון"],
     faq: [
-      ["איך מרפאת שיניים מופיעה בהמלצות AI?", "דרך תוכן ברור על הטיפולים והאזור, ביקורות מטופלים, ונוכחות עקבית. Cited מראה אילו שאלות כבר מזכירות אתכם ואילו לא."],
+      ["איך מרפאת שיניים מופיעה בהמלצות AI?", "דרך תוכן ברור על הטיפולים והאזור, ביקורות מטופלים, ונוכחות עקבית. TopAnswer מראה אילו שאלות כבר מזכירות אתכם ואילו לא."],
       ["הבדיקה מתאימה גם למרפאה קטנה?", "בהחלט — דווקא מרפאות קטנות מרוויחות הכי הרבה, כי רובן עדיין לא עובדות על נראוּת AI."],
       ["מה ההבדל בין נראוּת AI ל-SEO רגיל?", "SEO זה להופיע בגוגל. נראוּת AI זה להיות בתשובה שה-AI נותן ישירות — וזה המקום שאליו הלקוחות עוברים."],
     ],
@@ -71,7 +71,7 @@ const CATS = [
     why: "בתחום המסעדנות ההחלטה מהירה ומבוססת המלצה. הופעה בתשובות ה-AI על סוג המטבח, האזור וסוג האירוע מביאה שולחנות מלאים — בלי לשלם עמלה לאפליקציה.",
     qs: ["מסעדה מומלצת לארוחת ערב באזור", "מקום טוב לדייט", "מסעדה כשרה עם אווירה"],
     faq: [
-      ["איך מסעדה מופיעה בהמלצות AI?", "דרך תוכן ברור על המטבח, האזור וסוג החוויה, ביקורות סועדים, ונוכחות עקבית. Cited מראה אילו שאלות כבר מזכירות אתכם."],
+      ["איך מסעדה מופיעה בהמלצות AI?", "דרך תוכן ברור על המטבח, האזור וסוג החוויה, ביקורות סועדים, ונוכחות עקבית. TopAnswer מראה אילו שאלות כבר מזכירות אתכם."],
       ["הבדיקה בודקת לפי סוג מטבח?", "כן — הזינו את שם המסעדה והתחום, והבדיקה מריצה את השאלות שסועדים באמת שואלים את ה-AI."],
       ["יש לנו עמוד באפליקציות אוכל — זה מספיק?", "זה עוזר, אבל ה-AI שואב ממגוון מקורות. הבדיקה תראה אם זה מתורגם להמלצה בפועל."],
     ],
@@ -104,7 +104,7 @@ function breadcrumb(c) {
   return JSON.stringify({
     "@context": "https://schema.org", "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Cited", item: SITE + "/" },
+      { "@type": "ListItem", position: 1, name: "TopAnswer", item: SITE + "/" },
       { "@type": "ListItem", position: 2, name: "נראוּת AI ל" + c.name, item: `${SITE}/geo/${c.slug}.html` },
     ],
   });
@@ -113,7 +113,7 @@ function breadcrumb(c) {
 function page(c, all) {
   const others = all.filter((x) => x.slug !== c.slug)
     .map((x) => `<a href="/geo/${x.slug}.html">נראוּת AI ל${x.name}</a>`).join(" · ");
-  const title = `נראוּת AI ל${c.name} — האם ה-AI ממליץ עליך? | Cited`;
+  const title = `נראוּת AI ל${c.name} — האם ה-AI ממליץ עליך? | TopAnswer`;
   const desc = `בדיקת נראוּת AI (GEO) ל${c.name}: גלה בחינם אם ChatGPT, Gemini ומנועי ה-AI ממליצים ${c.of} שלך כשלקוחות שואלים — ומה לעשות כדי להופיע יותר.`;
   return `<!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -133,7 +133,7 @@ function page(c, all) {
 <script type="application/ld+json">${breadcrumb(c)}</script>
 </head>
 <body>
-<a class="brand topbar" href="/"><span class="logo">C</span><b>Cited</b></a>
+<a class="brand topbar" href="/"><span class="logo">C</span><b>TopAnswer</b></a>
 <h1>נראוּת AI ל<span class="hl">${c.name}</span>: האם ה-AI ממליץ עליך?</h1>
 <p class="sub">${c.lead}</p>
 <a class="cta" href="/#checker">בדוק בחינם את הנראוּת ${c.of} שלך →</a>
@@ -154,7 +154,7 @@ ${c.faq.map(([q, a]) => `<div class="faq-item"><div class="q">${q}</div><p>${a}<
 <div class="box">
 <div class="more">בדקו נראוּת AI גם בתחומים אחרים:<br>${others}</div>
 </div>
-<footer>Cited · בדיקת נראוּת AI בעברית · <a href="/">דף הבית</a></footer>
+<footer>TopAnswer · בדיקת נראוּת AI בעברית · <a href="/">דף הבית</a></footer>
 </body>
 </html>`;
 }

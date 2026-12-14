@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>דוח נראוּת AI — Cited</title>
+  <title>דוח נראוּת AI — TopAnswer</title>
   <meta name="robots" content="noindex">
   <style>
     :root{--bg:#f6f7fb;--ink:#0f172a;--muted:#5b6478;--line:#e4e7ef;--accent:#3b5bfd;--good:#12a150;--bad:#e5484d;--warn:#b7791f;--panel2:#f1f3f9}
@@ -34,7 +34,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="toolbar noprint"><a href="/" id="home">← Cited</a><button class="btn" onclick="window.print()">שמירה כ-PDF</button></div>
+  <div class="toolbar noprint"><a href="/" id="home">← TopAnswer</a><button class="btn" onclick="window.print()">שמירה כ-PDF</button></div>
   <div id="app"><div class="card">טוען את הדוח…</div></div>
 </div>
 <script>
@@ -62,7 +62,7 @@ const DEMO={demo:true,business:"מרפאת שיניים לדוגמה",category:"
 
 function render(r){
   if(!r.demo&&r.id){try{const l=JSON.parse(localStorage.getItem('citedReports')||'[]').filter(x=>x.id!==r.id);l.unshift({id:r.id,b:r.business,t:Date.now()});localStorage.setItem('citedReports',JSON.stringify(l.slice(0,20)));}catch(_){}}
-  if(r.brand){   // agency white-label: their name, logo and color; no Cited branding
+  if(r.brand){   // agency white-label: their name, logo and color; no TopAnswer branding
     const b=r.brand; document.title='דוח נראוּת AI — '+b.name; document.getElementById('home').style.display='none';
     if(b.color)document.documentElement.style.setProperty('--accent',b.color);
   }

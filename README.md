@@ -1,4 +1,4 @@
-# Cited — נראוּת AI לעסקים בישראל
+# TopAnswer — נראוּת AI לעסקים בישראל
 
 בודק אם ChatGPT, Claude, Gemini, Perplexity ו-Grok מכירים וממליצים על עסק, ונותן תיקונים ותוכן מוכן.
 
