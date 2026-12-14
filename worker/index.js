@@ -892,7 +892,7 @@ const DEMO_BOT = {
 async function botsTable(d) {
   await d.prepare(`CREATE TABLE IF NOT EXISTS bots (id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), business TEXT, facts TEXT, contact TEXT, active INTEGER DEFAULT 1)`).run();
   await d.prepare(`CREATE TABLE IF NOT EXISTS bot_leads (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')), bot_id TEXT, name TEXT, phone TEXT, note TEXT, convo TEXT)`).run();
-  for (const col of ["trial_until TEXT", "email TEXT", "owner_key TEXT"]) { try { await d.prepare(`ALTER TABLE bots ADD COLUMN ${col}`).run(); } catch (_) {} }   // added later; ignore if present
+  for (const col of ["trial_until TEXT", "email TEXT", "owner_key TEXT", "tg_chat TEXT"]) { try { await d.prepare(`ALTER TABLE bots ADD COLUMN ${col}`).run(); } catch (_) {} }   // added later; ignore if present
 }
 async function getBot(env, id) {
   if (id === "demo") return DEMO_BOT;
@@ -1038,15 +1038,30 @@ async function saveResult(env, input, result) {
   } catch (e) { console.log("DB result save failed", String(e)); return null; }
 }
 // Telegram alerts to the founder (free). Active only once TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID are set.
-async function notify(env, text) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+// Telegram: one bot (token = secret TELEGRAM_BOT_TOKEN). The founder and each business owner
+// connect their own chat by opening a personal t.me link (/start <code>); the webhook stores it.
+async function tgSend(env, chatId, text) {
+  if (!env.TELEGRAM_BOT_TOKEN || !chatId) return;
   try {
     await tFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: text.slice(0, 3500), disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, 3500), disable_web_page_preview: true }),
     }, 8000);
   } catch (_) {}
 }
+async function settings(env) {
+  const d = await db(env); if (!d) return null;
+  await d.prepare("CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)").run();
+  return d;
+}
+async function notify(env, text) {   // to the founder
+  let chat = env.TELEGRAM_CHAT_ID;
+  if (!chat && env.TELEGRAM_BOT_TOKEN) { const d = await settings(env).catch(() => null); const row = d && await d.prepare("SELECT v FROM settings WHERE k='tg_founder'").first().catch(() => null); chat = row && row.v; }
+  await tgSend(env, chat, text);
+}
+async function sha(text) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
+const tgFounderCode = async (env) => "f" + (await sha("tg-founder:" + env.REPORT_KEY)).slice(0, 16);
+const tgOwnerCode = (bot) => "o" + bot.id + "_" + String(bot.owner_key || "").slice(0, 8);
 
 // Cloudflare Turnstile (free bot protection). Active only once TURNSTILE_SECRET is set.
 async function turnstileOk(env, request, token) {
@@ -1137,17 +1152,40 @@ export default {
       const convo = (Array.isArray(b.messages) ? b.messages : []).slice(-8).map((m) => `${m.role === "assistant" ? "עוזר" : "לקוח"}: ${String(m.content || "").slice(0, 300)}`).join("\n");
       const d = await db(env); await botsTable(d);
       await d.prepare("INSERT INTO bot_leads (bot_id, name, phone, note, convo) VALUES (?,?,?,?,?)").bind(bot.id, name, phone, note, convo).run();
-      const job = notify(env, `📞 ליד חדש מהעוזר של ${bot.business}\n${name} · ${phone}${note ? "\n" + note : ""}`); if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+      const msg = `📞 ליד חדש מהעוזר של ${bot.business}\n${name} · ${phone}${note ? "\n🕒 " + note : ""}`;
+      const job = Promise.all([notify(env, msg), bot.tg_chat ? tgSend(env, bot.tg_chat, msg + "\n\nלחיוג: tel:" + phone) : null]); if (ctx && ctx.waitUntil) ctx.waitUntil(job);
       return out({ ok: true });
+    }
+    if (url.pathname === "/api/tg_webhook" && request.method === "POST") {
+      // Telegram calls this; it proves itself with the secret token set when the webhook was registered.
+      if (!env.TELEGRAM_BOT_TOKEN || !env.REPORT_KEY || request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await sha("tg-hook:" + env.REPORT_KEY)).slice(0, 32)) return new Response("no", { status: 401 });
+      let u; try { u = await request.json(); } catch (_) { return new Response("ok"); }
+      const m = u.message || {}, chat = m.chat && m.chat.id, txt = String(m.text || "");
+      const code = (txt.match(/^\/start\s+(\S+)/) || [])[1] || "";
+      if (!chat) return new Response("ok");
+      if (code && code === (await tgFounderCode(env))) {
+        const d = await settings(env); await d.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('tg_founder', ?)").bind(String(chat)).run();
+        await tgSend(env, chat, "✅ מחובר. מעכשיו תקבל כאן התראות על בדיקות, לידים ודוחות של TopAnswer.");
+      } else if (/^o[a-z0-9]+_[a-z0-9]{8}$/.test(code)) {
+        const [botId, sig] = code.slice(1).split("_");
+        const d = await db(env); await botsTable(d);
+        const bot = await d.prepare("SELECT id, business, owner_key FROM bots WHERE id = ?").bind(botId).first();
+        if (bot && String(bot.owner_key || "").slice(0, 8) === sig) {
+          await d.prepare("UPDATE bots SET tg_chat = ? WHERE id = ?").bind(String(chat), bot.id).run();
+          await tgSend(env, chat, `✅ מחובר לעוזר של ${bot.business}. כל ליד חדש יגיע לכאן מיד.`);
+        } else await tgSend(env, chat, "הקישור לא תקין. פתחו אותו מחדש מעמוד הלידים שלכם.");
+      } else await tgSend(env, chat, "שלום! זה הבוט של TopAnswer. כדי לקבל התראות, פתחו את הקישור מעמוד הלידים שלכם.");
+      return new Response("ok");
     }
     if (url.pathname === "/api/bot_owner" && request.method === "GET") {   // the business owner's private view
       const id = (url.searchParams.get("bot") || "").replace(/[^a-z0-9]/g, "").slice(0, 16), k = url.searchParams.get("k") || "";
       const d = await db(env); if (!d) return json({ error: "השירות לא זמין." }, env, 503);
       await botsTable(d);
-      const bot = await d.prepare("SELECT id, business, contact, trial_until, owner_key, active FROM bots WHERE id = ?").bind(id).first();
+      const bot = await d.prepare("SELECT id, business, contact, trial_until, owner_key, active, tg_chat FROM bots WHERE id = ?").bind(id).first();
       if (!bot || !bot.owner_key || k !== bot.owner_key) return json({ error: "הקישור לא תקין." }, env, 403);
       const leads = await d.prepare("SELECT ts, name, phone, note, convo FROM bot_leads WHERE bot_id = ? ORDER BY id DESC LIMIT 200").bind(id).all();
       return json({ business: bot.business, trial_until: bot.trial_until, active: !!bot.active, leads: leads.results || [],
+        telegram: env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_BOT_NAME ? { connected: !!bot.tg_chat, link: `https://t.me/${env.TELEGRAM_BOT_NAME}?start=${tgOwnerCode(bot)}` } : null,
         embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
     }
     if (url.pathname === "/api/bot_trial" && request.method === "POST") {   // self-serve: free 14-day assistant
@@ -1192,6 +1230,14 @@ export default {
           return json({ ok: true }, env);
         }
         if (b.step === "tick") return json({ tick: await tick(env) }, env);
+        if (b.step === "tg_setup") {   // register the webhook and return the founder's personal connect link
+          if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "חסר הסוד TELEGRAM_BOT_TOKEN ב-Cloudflare." }, env, 400);
+          const me = await (await tFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getMe`, {}, 8000)).json();
+          if (!me.ok) return json({ error: "הטוקן של הבוט לא תקין." }, env, 400);
+          const hook = await (await tFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`, { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: new URL(request.url).origin + "/api/tg_webhook", secret_token: (await sha("tg-hook:" + env.REPORT_KEY)).slice(0, 32), allowed_updates: ["message"] }) }, 8000)).json();
+          return json({ ok: !!hook.ok, bot: me.result.username, link: `https://t.me/${me.result.username}?start=${await tgFounderCode(env)}`, note: env.TELEGRAM_BOT_NAME === me.result.username ? null : "להוסיף משתנה TELEGRAM_BOT_NAME = " + me.result.username }, env);
+        }
         if (b.step === "bot_create") {
           const d = await db(env); await botsTable(d);
           let facts = String(b.facts || "").trim();
@@ -1227,7 +1273,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v20", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) }, env);
+      return json({ ok: true, version: "v21", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

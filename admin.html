@@ -2,6 +2,10 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
@@ -32,6 +36,9 @@
   <label style="display:block;margin-top:10px;font-size:14px"><input id="mon" type="checkbox" style="width:auto"> להוסיף למעקב חודשי (דוח חדש כל 30 יום, אותו מיתוג). אפשרי רק אחרי דוח מלא</label>
   <input id="email" placeholder="מייל הלקוח (למעקב)" dir="ltr">
   <div id="log"></div>
+  <h3 style="margin-top:24px">התראות בטלגרם (אליך)</h3>
+  <button id="tgbtn" style="background:#229ED9">חבר טלגרם</button>
+  <div id="tgout" style="font-size:14px;margin-top:8px;word-break:break-all"></div>
   <h3 style="margin-top:24px">עוזר AI לאתר של לקוח</h3>
   <input id="bbiz" placeholder="שם העסק">
   <input id="bcontact" placeholder="איך יוצרים קשר (טלפון / וואטסאפ)">
@@ -84,6 +91,7 @@ $('mkbot').onclick=async()=>{
     $('botout').textContent="מוכן. הקוד להדבקה באתר הלקוח (לפני </body>):\n"+d.embed+"\n\nעמוד הלידים של הלקוח (לשלוח לו):\n"+d.owner_url;}
   catch(e){$('botout').textContent="שגיאה: "+e.message;}
 };
+$('tgbtn').onclick=async()=>{try{const d=await step({step:"tg_setup"});$('tgout').innerHTML=`הבוט: @${d.bot}. לחץ על הקישור ואז Start:<br><a href="${d.link}" target="_blank" rel="noopener">${d.link}</a>${d.note?'<br>'+d.note:''}`;}catch(e){$('tgout').textContent="שגיאה: "+e.message;}};
 async function stopMon(id){await step({step:"monitor_stop",id});$('list').onclick();}
 </script>
 </body>

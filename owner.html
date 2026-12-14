@@ -2,6 +2,10 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
@@ -24,6 +28,7 @@
   <div class="muted">TopAnswer · עוזר AI</div>
   <h1 id="title" style="margin:4px 0">הלידים מהעוזר</h1>
   <div id="sub" class="muted"></div>
+  <div class="card" id="tg" style="display:none"></div>
   <div class="card"><b>שמרו את הקישור לעמוד הזה</b> (למשל במועדפים). רק מי שיש לו את הקישור רואה את הלידים.</div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:19px">פניות</h2><span class="muted" id="count"></span></div><div id="leads">טוען…</div></div>
   <div class="card"><details><summary>הקוד להדבקה באתר</summary><pre id="embed"></pre></details></div>
@@ -41,6 +46,7 @@ async function load(){
     if(d.trial_until){const t=new Date(d.trial_until.replace(' ','T')+'Z');const days=Math.ceil((t-Date.now())/86400000);sub=days>0?`ניסיון חינם: נשארו ${days} ימים`:'הניסיון החינמי הסתיים, והעוזר כבוי באתר.';}
     document.getElementById('sub').textContent=sub;
     document.getElementById('embed').textContent=d.embed;
+    if(d.telegram){const t=document.getElementById('tg');t.style.display='block';t.innerHTML=d.telegram.connected?'✅ <b>התראות בטלגרם מחוברות.</b> כל ליד חדש מגיע אליכם מיד.':`<b>קבלו כל ליד מיד לטלגרם</b><div class="muted" style="margin:4px 0 8px">לחיצה אחת, ואז "Start" בטלגרם.</div><a class="act" style="background:#229ED9;color:#fff" target="_blank" rel="noopener" href="${esc(d.telegram.link)}">חיבור לטלגרם</a>`;}
     document.getElementById('count').textContent=d.leads.length+' פניות';
     document.getElementById('leads').innerHTML=d.leads.length?d.leads.map(l=>{
       const when=new Date(l.ts.replace(' ','T')+'Z').toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'});
