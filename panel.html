@@ -83,6 +83,7 @@
           <div class="mut" style="grid-column:1/-1">קישורי תשלום לכל מוצר (מחברת הסליקה). אם יש קישור, הלקוח עובר אליו מיד אחרי ההזמנה. {order} יוחלף במספר ההזמנה.</div>
           <input name="pay_url_report" placeholder="קישור תשלום · דוח מלא ₪690" dir="ltr">
           <input name="pay_url_report_basic" placeholder="קישור תשלום · דוח בסיסי ₪129" dir="ltr">
+          <input name="pay_url_install" placeholder="קישור תשלום · התקנה בשבילכם ₪590" dir="ltr">
           <input name="pay_url_monitor" placeholder="קישור תשלום · מעקב חודשי ₪249" dir="ltr">
           <input name="pay_url_bundle" placeholder="קישור תשלום · חבילת צמיחה ₪399" dir="ltr">
           <input name="pay_url_assistant" placeholder="קישור תשלום · עוזר AI ₪199" dir="ltr">
@@ -111,7 +112,7 @@
           <input name="amount" type="number" step="0.01" min="0" placeholder="סכום *" required>
           <select name="currency"><option>ILS</option><option>USD</option><option>EUR</option></select>
           <select name="product">
-            <option value="report">דוח מלא</option><option value="report_basic">דוח בסיסי</option><option value="monitor">מעקב חודשי</option><option value="assistant">עוזר AI</option>
+            <option value="report">דוח מלא</option><option value="report_basic">דוח בסיסי</option><option value="install">התקנה בשבילכם</option><option value="monitor">מעקב חודשי</option><option value="assistant">עוזר AI</option>
             <option value="kit">ערכת תוכן</option><option value="bundle">חבילת צמיחה</option><option value="done_for_you">מתקנים בשבילך</option><option value="other">אחר</option>
           </select>
           <input name="paid_on" type="date">
@@ -136,7 +137,7 @@
 const API="https://cited-engine.555666r0.workers.dev/api/report";
 const $=(i)=>document.getElementById(i);
 const esc=(s)=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const PROD={report:"דוח מלא",report_basic:"דוח בסיסי",monitor:"מעקב חודשי",assistant:"עוזר AI",kit:"ערכת תוכן",bundle:"חבילת צמיחה",done_for_you:"מתקנים בשבילך",other:"אחר"};
+const PROD={report:"דוח מלא",report_basic:"דוח בסיסי",install:"התקנה בשבילכם",monitor:"מעקב חודשי",assistant:"עוזר AI",kit:"ערכת תוכן",bundle:"חבילת צמיחה",done_for_you:"מתקנים בשבילך",other:"אחר"};
 const SYM={ILS:"₪",USD:"$",EUR:"€"};
 const money=(a,c)=>(SYM[c]||"")+Number(a||0).toLocaleString("he-IL",{maximumFractionDigits:2});
 const day=(t)=>t?String(t).slice(0,10).split("-").reverse().join("."):"";

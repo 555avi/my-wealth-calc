@@ -107,19 +107,43 @@ function render(r){window.__R=r;
     <div class="row" style="margin-top:14px;align-items:flex-end">${engines}</div>
     ${k.summary?`<div class="txt" style="margin-top:14px">${esc(k.summary)}</div>`:''}
   </div>
+  ${quickHtml(r)}
   ${changes}
-  ${plan?`<div class="card"><h2>תוכנית עבודה, לפי סדר השפעה</h2>${plan}</div>`:''}
-  <div class="card"><h2>את מי ה-AI ממליץ במקומכם</h2><div class="muted" style="margin-bottom:8px">אחוז התשובות בכל מנוע שבהן כל עסק הוזכר.</div><div style="overflow:auto">${matrix}</div></div>
-  <div class="card"><h2>מפת המקורות</h2><div class="muted" style="margin-bottom:8px">האתרים שהמנועים מצטטים בתשובות שממליצות על מתחרים ולא עליכם. כאן כדאי להופיע.</div><div style="overflow:auto">${gaps}</div>${outreach?`<h3 style="font-size:16px;margin:14px 0 6px">איך להיכנס אליהם</h3><ul style="padding-right:18px">${outreach}</ul>`:''}</div>
-  ${k.faq?`<div class="card"><div class="row" style="justify-content:space-between"><h2>שאלות ותשובות מוכנות לאתר</h2>${copyBtn('faq')}</div><div class="muted" style="margin-bottom:8px">עונות בדיוק על השאלות שבהן לא הוזכרתם. השלימו כל [מלאו…] בפרטים האמיתיים.</div><div id="faq" class="txt">${esc(faqText)}</div></div>`:''}
+  ${plan?`<div class="card" id="s-plan"><h2>תוכנית עבודה, לפי סדר השפעה</h2>${plan}</div>`:''}
+  <div class="card" id="s-comp"><h2>את מי ה-AI ממליץ במקומכם</h2><div class="muted" style="margin-bottom:8px">אחוז התשובות בכל מנוע שבהן כל עסק הוזכר.</div><div style="overflow:auto">${matrix}</div></div>
+  <div class="card" id="s-src"><h2>מפת המקורות</h2><div class="muted" style="margin-bottom:8px">האתרים שהמנועים מצטטים בתשובות שממליצות על מתחרים ולא עליכם. כאן כדאי להופיע.</div><div style="overflow:auto">${gaps}</div>${outreach?`<h3 style="font-size:16px;margin:14px 0 6px">איך להיכנס אליהם</h3><ul style="padding-right:18px">${outreach}</ul>`:''}</div>
+  ${k.faq?`<div class="card" id="s-content"><div class="row" style="justify-content:space-between"><h2>שאלות ותשובות מוכנות לאתר</h2>${copyBtn('faq')}</div><div class="muted" style="margin-bottom:8px">עונות בדיוק על השאלות שבהן לא הוזכרתם. השלימו כל [מלאו…] בפרטים האמיתיים.</div><div id="faq" class="txt">${esc(faqText)}</div></div>`:''}
   ${k.homepage?`<div class="card"><div class="row" style="justify-content:space-between"><h2>טקסט לעמוד הבית</h2>${copyBtn('home')}</div><div id="home" class="txt">${esc(k.homepage)}</div></div>`:''}
   ${k.gbp?`<div class="card"><div class="row" style="justify-content:space-between"><h2>תיאור לפרופיל העסק בגוגל</h2>${copyBtn('gbp')}</div><div id="gbp" class="txt">${esc(k.gbp)}</div></div>`:''}
   ${pages?`<div class="card"><h2>עמודים להוסיף לאתר</h2>${pages}</div>`:''}
-  <div class="card"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
-  <div class="card"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
+  <div class="card" id="s-tech"><h2>בדיקה טכנית של האתר</h2>${audit}</div>
+  <div class="card" id="s-ans"><h2>כל התשובות, מילה במילה</h2>${answers||'<div class="muted">אין תשובות.</div>'}</div>
   ${r.brand||r.demo?'':shareHtml(r)}
   ${r.brand||r.changes||r.prev_id?'':nextHtml(r)}
   <div class="card muted" style="font-size:13.5px"><b>שיטה ומגבלות.</b> כל שאלה נשאלה בזמן אמת כל מנוע עם חיפוש ברשת. תשובות AI משתנות מפעם לפעם ולפי זמן, ולכן זו תמונת מצב ולא הבטחה לתוצאות. התוכן המוכן נכתב רק מהעובדות שבאתר שלכם; כל [מלאו…] דורש פרט אמיתי מכם. ${r.brand?'':'<a href="/method.html">איך אנחנו מודדים</a>'}</div>`;
+}
+// "In short": what is good, what is not, and the first 3 steps, before all the detail.
+function quickHtml(r){
+  const E=r.engines||[], k=r.kit||{}, a=r.audit||{};
+  const good=[], bad=[];
+  E.filter(e=>e.score>0).forEach(e=>good.push(`<b>${esc(e.name)}</b> מזכיר אתכם (${e.score}% מהתשובות)`));
+  E.filter(e=>!e.score).forEach(e=>bad.push(`<b>${esc(e.name)}</b> לא הזכיר אתכם אף פעם`));
+  const top=(r.matrix||[])[0]; if(top&&top.share>r.score) bad.push(`<b>${esc(top.name)}</b> מוזכר הרבה יותר מכם (${top.share}% מול ${r.score}%)`);
+  if(a.checks){const f=a.checks.filter(c=>c.status==='fail').length, ok=a.checks.filter(c=>c.status==='pass').length;
+    if(ok) good.push(`${ok} בדיקות טכניות באתר תקינות`); if(f) bad.push(`${f} בעיות באתר שמפריעות ל-AI לקרוא אותו`);}
+  if(r.own_site_cited) good.push('המנועים מצטטים את האתר שלכם כמקור');
+  const missed=(r.questions||[]).filter(q=>!q.mentioned).length; if(missed) bad.push(`לא מוזכרים ב-${missed} מתוך ${(r.questions||[]).length} שאלות של לקוחות`);
+  const steps=(k.plan||[]).slice(0,3);
+  const li=(t,c)=>`<li style="margin-bottom:5px;list-style:none"><span style="color:${c};font-weight:800;margin-left:6px">${c==='var(--good)'?'✓':'✗'}</span>${t}</li>`;
+  const nav=[['s-plan','מה לעשות',!!(k.plan||[]).length],['s-comp','מתחרים',true],['s-src','איפה להופיע',true],['s-content','תוכן מוכן',!!k.faq],['s-tech','בדיקה טכנית',!!r.audit],['s-ans','כל התשובות',true]].filter(x=>x[2])
+    .map(([id,t])=>`<a href="#${id}" style="background:var(--panel2);border-radius:99px;padding:5px 11px;font-size:13px;text-decoration:none;color:var(--ink)">${t}</a>`).join('');
+  return `<div class="card" style="border-color:#c7d2fe"><h2>בקצרה</h2>
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <div style="flex:1 1 240px"><div style="font-weight:700;margin-bottom:6px;color:var(--good)">מה טוב</div><ul style="padding:0;margin:0">${good.map(t=>li(t,'var(--good)')).join('')||'<li class="muted" style="list-style:none">עדיין אין, וזו נקודת ההתחלה.</li>'}</ul></div>
+      <div style="flex:1 1 240px"><div style="font-weight:700;margin-bottom:6px;color:var(--bad)">מה לא טוב</div><ul style="padding:0;margin:0">${bad.map(t=>li(t,'var(--bad)')).join('')||'<li class="muted" style="list-style:none">לא נמצאו בעיות בולטות.</li>'}</ul></div>
+    </div>
+    ${steps.length?`<div style="font-weight:700;margin:14px 0 6px">3 הדברים הראשונים לעשות</div><ol style="margin:0;padding-right:20px">${steps.map(p=>`<li style="margin-bottom:5px"><b>${esc(p.title)}</b>${p.how?`<div class="muted" style="font-size:13.5px">${esc(p.how)}</div>`:''}</li>`).join('')}</ol><div class="muted" style="font-size:13px;margin-top:4px">התוכן לכל שלב כבר מוכן למטה, להעתקה. <a href="/?order=install#plans">מעדיפים שנתקין בשבילכם? ₪590</a></div>`:''}
+    <div class="row" style="gap:6px;margin-top:12px">${nav}</div></div>`;
 }
 // Next step after the one-time report: keep the gains (monthly) or add the assistant (bundle).
 function nextHtml(r){

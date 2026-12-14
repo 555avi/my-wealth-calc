@@ -280,27 +280,34 @@ async function fetchSite(domain) {
 }
 
 async function planCheck(env, id, { business, domain, area, n, siteText, field }) {
-  let qs = [], category = field || business, site_matches = true, site_about = "";
+  let qs = [], category = field || business, site_matches = true, site_about = "", rivals = [];
   try {
     const out = await ask(env, id, {
       jsonOut: true,
       input: `A business: name "${business}"${field ? `, the owner says it sells / does: "${field}"` : ""}, website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""}
-1) Identify the real SERVICE/PRODUCT category a customer would hire or buy (short, Hebrew). ${field ? "The owner's description is the most reliable source." : "Use the website content if given, and the common meaning of words in the business name (for example גלידה = ice cream)."}
+1) Identify what this business or organization actually offers people (a service, product, cause, community, information or donations), as a short Hebrew category that people would search for. ${field ? "The owner's description is the most reliable source." : "Use the website content if given, and the common meaning of words in the business name (for example גלידה = ice cream)."}
 2) site_matches: false if the website content is clearly about a different business or a different field than the name${field ? " and the owner's description" : ""} (for example a wrong address), otherwise true. site_about: what the website is about, in a few Hebrew words.
-3) Write ${n} natural questions a real customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency). Do NOT put the brand name in the questions.
-Return JSON only: {"category":"...","site_matches":true,"site_about":"...","questions":["...","..."]}`,
+3) Write ${n} natural questions a real person would ask an AI assistant when looking for what this business or organization offers${area ? " in " + area : ""}, in Hebrew, varied (general, price or cost, urgency). The questions must make sense for this kind of business or organization. Do NOT put the brand name in the questions.
+4) rivals: up to 5 real, well-known businesses or organizations of the same kind${area ? " in or near " + area : ""} that people might choose instead. Only names you are confident exist; an empty list is fine. Do not invent.
+Return JSON only: {"category":"...","site_matches":true,"site_about":"...","questions":["...","..."],"rivals":["..."]}`,
     });
     const p = parseJSON(out) || {};
     site_matches = !(siteText && p.site_matches === false);
     site_about = String(p.site_about || "").slice(0, 80);
+    rivals = Array.isArray(p.rivals) ? p.rivals.filter((x) => typeof x === "string" && x.trim() && norm(x) !== norm(business)).map((x) => x.trim().slice(0, 60)).slice(0, 5) : [];
     category = p.category || field || business;
     qs = Array.isArray(p.questions) ? p.questions.filter((x) => typeof x === "string" && x.trim()) : [];
   } catch (_) {}
-  if (!qs.length) {
-    const loc = area ? " " + area : "";
-    qs = [`${category} מומלץ${loc}`, `הכי טוב ${category}${loc}`, `איך בוחרים ${category}`, `${category} אמין${loc}`];
+  if (!qs.length && !planCheck.retrying) {   // one more try before falling back
+    planCheck.retrying = true;
+    try { return await planCheck(env, id, { business, domain, area, n, siteText, field }); } finally { planCheck.retrying = false; }
   }
-  return { category, questions: qs.slice(0, n), site_matches, site_about };
+  if (!qs.length) {
+    if (!field) throw new Error("plan failed");   // never ask nonsense built from the brand name
+    const loc = area ? " ב" + area : "";
+    qs = [`מה ההמלצה שלך ל${field}${loc}?`, `כמה עולה ${field}${loc}?`, `צריך ${field}${loc} בדחיפות, למי פונים?`, `איך בוחרים ${field} טוב?`];
+  }
+  return { category, questions: qs.slice(0, n), site_matches, site_about, rivals };
 }
 
 // Smart judge: does the answer mention/recommend the business? Understands cross-language
@@ -409,6 +416,43 @@ function jsonLdTypes(html) {
   return { types: [...types], hasAddress, hasPhone, hasReviews };
 }
 
+// Which site builder the site runs on, so the fix instructions name the real menus.
+function detectPlatform(html, home) {
+  const h = String(html || "");
+  if (/wp-content\/|wp-includes\/|<meta[^>]+generator[^>]+WordPress/i.test(h)) return "wordpress";
+  if (/static\.wixstatic\.com|wix-bolt|<meta[^>]+generator[^>]+Wix/i.test(h)) return "wix";
+  if (/cdn\.shopify\.com|Shopify\.theme/i.test(h)) return "shopify";
+  if (/static1\.squarespace\.com|squarespace-cdn/i.test(h)) return "squarespace";
+  if (/webflow\.(com|io)|data-wf-site/i.test(h)) return "webflow";
+  return "other";
+}
+const SAFE = "בטוח: הקוד הזה לא משנה את מראה האתר. אם משהו לא נראה תקין, מוחקים אותו ומקבלים את האתר כמו שהיה.";
+const PLATFORM_HOWTO = {
+  wordpress: { name: "WordPress",
+    schema: "מתקינים תוסף להוספת קוד (למשל WPCode) ← קטע קוד חדש ← מדביקים את הקוד ← מיקום: Header ← שמירה והפעלה. " + SAFE,
+    robots: "אם יש Yoast SEO: כלים ← עורך קבצים ← robots.txt. ב-Rank Math: הגדרות כלליות ← עריכת robots.txt. מוסיפים את השורות בסוף, בלי למחוק שורות קיימות. זהירות: שורה כמו Disallow: / חוסמת את כל האתר, לא כותבים אותה.",
+    llms: "בתוספים כמו All in One SEO יש הגדרה מוכנה ל-llms.txt. בלי תוסף: מעלים קובץ llms.txt לתיקייה הראשית של האתר דרך מנהל הקבצים של חברת האחסון. קובץ חדש, לא נוגע בשום דבר קיים." },
+  wix: { name: "Wix",
+    schema: "בעורך: עמודים ← שלוש נקודות ליד עמוד הבית ← SEO בסיסי ← SEO מתקדם ← סימון נתונים מובנים ← הוספת סימון חדש ← מדביקים רק את מה שבין התגיות script (בלי שורות ה-script) ← אישור ← פרסום. Wix מקבל עד 7,000 תווים. " + SAFE,
+    robots: "בלוח הבקרה: הגדרות ← SEO ← כלים והגדרות ← עורך robots.txt. מוסיפים את השורות בסוף. זהירות: לא מוחקים את מה שכבר כתוב שם.",
+    llms: "ב-Wix אי אפשר להעלות קבצים לתיקייה הראשית. אפשר לדלג על llms.txt: אין הוכחה שהוא משפיע, והעיקר הוא Schema ותוכן ברור." },
+  shopify: { name: "Shopify",
+    schema: "ניהול החנות ← חנות אונליין ← ערכות נושא ← עריכת קוד ← layout/theme.liquid ← מדביקים לפני התגית </head> ← שמירה. מומלץ לשכפל קודם את ערכת הנושא (פעולות ← שכפול) כגיבוי.",
+    robots: "Shopify מנהל את robots.txt לבד. עריכה דרך templates/robots.txt.liquid רק אם הבדיקה מראה שבוטי AI חסומים, ועדיף בעזרת מפתח.",
+    llms: "Shopify כבר יוצר /llms.txt אוטומטית (מתוך agents.md), אז אין מה לעשות." },
+  squarespace: { name: "Squarespace",
+    schema: "הגדרות ← מתקדם ← הזרקת קוד (Code Injection) ← Header ← מדביקים ← שמירה. דורש תוכנית שמאפשרת הזרקת קוד. " + SAFE,
+    robots: "Squarespace מנהל את robots.txt לבד ואין עריכה ישירה. בהגדרות הקרולרים יש אפשרות לחסום או לאפשר בוטי AI: לוודא שהם מאופשרים.",
+    llms: "אי אפשר להעלות קובץ לתיקייה הראשית. אפשר לדלג על llms.txt." },
+  webflow: { name: "Webflow",
+    schema: "הגדרות האתר ← Custom Code ← Head code ← מדביקים ← שמירה ← Publish. " + SAFE,
+    robots: "הגדרות האתר ← SEO ← robots.txt. מוסיפים את השורות בסוף, בלי למחוק קיימות.",
+    llms: "אין דרך פשוטה להעלות קובץ לתיקייה הראשית. אפשר לדלג על llms.txt." },
+  other: { name: "",
+    schema: "מעבירים את הקוד למי שבנה את האתר, עם המשפט: \"להוסיף לתגית head של עמוד הבית\". " + SAFE,
+    robots: "קובץ robots.txt נמצא בתיקייה הראשית של האתר. מוסיפים את השורות בסוף, בלי למחוק קיימות. זהירות: Disallow: / חוסם את כל האתר.",
+    llms: "מעלים קובץ טקסט בשם llms.txt לתיקייה הראשית של האתר. קובץ חדש, לא משנה שום דבר קיים." },
+};
 async function auditSite(domain, area) {
   const base = siteBase(domain);
   if (!base) return null;
@@ -532,7 +576,8 @@ async function auditSite(domain, area) {
   const pts = { pass: 1, warn: 0.5, fail: 0 }, heavy = new Set(["reach", "robots", "firewall", "text", "noindex"]);
   const w = (c) => (heavy.has(c.id) ? 3 : 1);
   const score = Math.round((checks.reduce((s, c) => s + w(c) * pts[c.status], 0) / checks.reduce((s, c) => s + w(c), 0)) * 100);
-  return { url: base, checks, passed: checks.filter((c) => c.status === "pass").length, total: checks.length, score, reachable: true, words, kit, site_text: text.slice(0, 1800) };
+  const platform = detectPlatform(html, home);
+  return { url: base, checks, passed: checks.filter((c) => c.status === "pass").length, total: checks.length, score, reachable: true, words, kit, platform, howto: PLATFORM_HOWTO[platform] || PLATFORM_HOWTO.other, site_text: text.slice(0, 1800) };
 }
 
 // Tailored advice built from THIS check's real results (deterministic, clean Hebrew — no model text).
@@ -580,32 +625,34 @@ function buildAdvice({ score, questions, competitors, engines, site_read, audit 
 function freeEnv(env) { return { ...env, OPENROUTER_API_KEY: "", OPENAI_API_KEY: "", GEMINI_DIRECT: "1", __free: "1" }; }
 const LOCKED = ["ChatGPT", "Claude", "Perplexity", "Grok"];
 
-async function prepare(env, { business, domain, area, field }, n, baselineId) {
+async function prepare(env, { business, domain, area, field, plan: given }, n, baselineId) {
   const audit = await auditSite(domain, area).catch(() => null);
   const siteText = (audit && audit.site_text) || (await fetchSite(domain));
+  if (given && given.questions && given.questions.length)   // the customer confirmed (or edited) what we will ask
+    return { audit, siteText: given.site_matches === false ? "" : siteText, category: given.category || field || business, questions: given.questions.slice(0, n), site_matches: given.site_matches !== false, site_about: given.site_about || "", rivals: given.rivals || [] };
   let plan = await planCheck(env, baselineId, { business, domain, area, n, siteText, field });
   // The address points at a different business: do not build questions from someone else's site.
   if (!plan.site_matches) plan = { ...(await planCheck(env, baselineId, { business, domain: "", area, n, siteText: "", field })), site_matches: false, site_about: plan.site_about };
-  return { audit, siteText: plan.site_matches ? siteText : "", category: plan.category, questions: plan.questions, site_matches: plan.site_matches, site_about: plan.site_about };
+  return { audit, siteText: plan.site_matches ? siteText : "", category: plan.category, questions: plan.questions, site_matches: plan.site_matches, site_about: plan.site_about, rivals: plan.rivals || [] };
 }
 
-async function runCheck(env, { business, domain, area, field }, { mode = "free" } = {}) {
+async function runCheck(env, { business, domain, area, field, plan }, { mode = "free" } = {}) {
   const e = mode === "free" ? freeEnv(env) : env;
   const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
   const ids = mode === "free" ? (env.GEMINI_API_KEY ? ["gemini"] : []) : liveEngineIds(env);
-  const prep = await prepare(e, { business, domain, area, field }, n, ids[0] || "gemini");
+  const prep = await prepare(e, { business, domain, area, field, plan }, n, ids[0] || "gemini");
   const settled = await Promise.all(ids.map((id) =>
     runEngine(e, id, { business, domain, questions: prep.questions }).then((r) => ({ id, ...r })).catch((err) => ({ id, error: String((err && err.message) || err) }))
   ));
   return aggregate(e, { business, domain, area, field, mode, ...prep, settled });
 }
 
-function aggregate(env, { business, domain, area, mode, audit, siteText, category, questions, settled, site_matches, site_about, field }) {
+function aggregate(env, { business, domain, area, mode, audit, siteText, category, questions, settled, site_matches, site_about, field, rivals: rivalNames }) {
   // An engine counts only if it answered at least 2 of every 3 questions; a score from a
   // handful of answers would mislead the customer.
   const minAnswers = Math.ceil((questions.length * Math.max(1, Number(env.RUNS || D.RUNS)) * 2) / 3);
   const live = settled.filter((r) => !r.error && r.total >= minAnswers);
-  const auditOut = audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks, kit: audit.kit } : null;
+  const auditOut = audit ? { url: audit.url, score: audit.score, passed: audit.passed, total: audit.total, reachable: audit.reachable, checks: audit.checks, kit: audit.kit, platform: audit.platform || null, howto: audit.howto || null } : null;
   if (!live.length) {
     if (mode === "free") {   // AI part unavailable (e.g. free quota used up): still give the full site audit
       return { business, category, area: area || null, mode, score: null, knows: 0, live: 0, mentioned: 0, total: 0,
@@ -639,6 +686,13 @@ function aggregate(env, { business, domain, area, mode, audit, siteText, categor
     const sent = allText.split(/(?<=[.!?])\s+|\n+/).map((x) => x.replace(/[*#_`>]/g, "").trim()).find((x) => x.length > 15 && norm(x).includes(norm(c.name)));
     if (sent) c.why = sent.slice(0, 220);
   }
+  // Competitors the customer named: how often each one came up, even if the judge missed it.
+  const items = live.flatMap((r) => r.per.flatMap((x) => x.items || []));
+  const rivals = (rivalNames || []).map((name) => {
+    const hits = items.filter((it) => norm(it.text || "").includes(norm(name))).length;
+    const sent = allText.split(/(?<=[.!?])\s+|\n+/).map((x) => x.replace(/[*#_`>]/g, "").trim()).find((x) => x.length > 15 && norm(x).includes(norm(name)));
+    return { name, share: Math.round((hits / Math.max(items.length, 1)) * 100), why: sent ? sent.slice(0, 220) : null };
+  });
 
   const liveScore = Math.round(live.reduce((s, r) => s + r.score, 0) / live.length);
   const knows = live.filter((r) => r.mentions > 0).length;
@@ -679,7 +733,7 @@ function aggregate(env, { business, domain, area, mode, audit, siteText, categor
     business, category, area: area || null,
     score: liveScore, knows, live: live.length,
     mentioned, total,
-    questions: merged, competitors, advice, engines,
+    questions: merged, competitors, rivals, advice, engines,
     answers, sources, sources_answers: withSources, own_site_cited: ownSiteCited,
     avg_position: pos.length ? Math.round((pos.reduce((s, x) => s + x, 0) / pos.length) * 10) / 10 : null,
     first_place: pos.filter((x) => x === 1).length, sentiment,
@@ -928,11 +982,12 @@ async function addSpend(env, usd, what) {
   const v = Number(usd); if (!(v > 0)) return;
   try { const d = await db(env); if (!d) return; await adminTables(d); await d.prepare("INSERT INTO spend (what, usd) VALUES (?,?)").bind(String(what || "").slice(0, 80), v).run(); } catch (_) {}
 }
-const PRODUCTS = ["report", "report_basic", "monitor", "assistant", "kit", "bundle", "done_for_you", "other"];
+const PRODUCTS = ["report", "report_basic", "install", "monitor", "assistant", "kit", "bundle", "done_for_you", "other"];
 // What can be ordered from the site. Prices live here (the server), never trusted from the browser.
 const CATALOG = {
   report: { name: "דוח נראוּת מלא", price: 690, per: "" },
   report_basic: { name: "דוח בסיסי (בלי בדיקת אתר)", price: 129, per: "" },
+  install: { name: "מתקינים בשבילכם את התיקונים", price: 590, per: "" },
   monitor: { name: "מעקב חודשי", price: 249, per: "לחודש" },
   bundle: { name: "חבילת צמיחה (מעקב + עוזר)", price: 399, per: "לחודש" },
   done_for_you: { name: "עושים בשבילכם", price: 1490, per: "לחודש" },
@@ -1247,7 +1302,7 @@ async function db(env) {
 }
 // Saved results: a shareable link per check, and a 24h cache so the same business is not
 // re-checked (and re-paid) again and again. Same inputs within 24h = the same result.
-const resultKey = (i) => [i.business, i.domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, ""), i.area, i.field || ""].map(norm).join("|");
+const resultKey = (i) => [i.business, i.domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, ""), i.area, i.field || "", i.qkey || ""].map(norm).join("|");
 function newId() {
   const a = "abcdefghijkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(10));
   return [...b].map((x) => a[x % a.length]).join("");
@@ -1543,6 +1598,20 @@ export default {
       if (o.product === "assistant" && o.bot_id) await d.prepare("UPDATE bots SET active = 1, trial_until = datetime('now','+31 days') WHERE id = ?").bind(o.bot_id).run().catch(() => {});
       return json({ ok: true, matched: o.id }, env);
     }
+    if (url.pathname === "/api/plan" && request.method === "POST") {   // free preview: what we understood and what we will ask
+      if (await overLimit(request, { ...env, DAILY_LIMIT: 25 }, "plan")) return json({ error: "יותר מדי בדיקות היום. נסו שוב מחר." }, env, 429);
+      let b; try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
+      const business = String(b.business || "").trim().slice(0, 100), field = String(b.field || "").trim().slice(0, 120);
+      if (!business || !field) return json({ error: "כתבו את שם העסק ומה הוא מוכר." }, env, 400);
+      const domain = String(b.domain || "").trim().slice(0, 200), area = String(b.area || "").trim().slice(0, 60);
+      const e = freeEnv(env);
+      try {
+        const siteText = await fetchSite(domain);
+        let p = await planCheck(e, "gemini", { business, domain, area, n: Number(env.N_QUESTIONS || D.N_QUESTIONS), siteText, field });
+        if (!p.site_matches) p = { ...(await planCheck(e, "gemini", { business, domain: "", area, n: Number(env.N_QUESTIONS || D.N_QUESTIONS), siteText: "", field })), site_matches: false, site_about: p.site_about };
+        return json({ category: p.category, questions: p.questions, rivals: p.rivals || [], site_matches: p.site_matches, site_about: p.site_about, site_read: !!siteText }, env);
+      } catch (_) { return json({ error: "לא הצלחנו להכין את הבדיקה כרגע. נסו שוב בעוד דקה." }, env, 502); }
+    }
     if (url.pathname === "/api/order_status" && request.method === "GET") {   // the customer's private order page
       const id = (url.searchParams.get("o") || "").replace(/[^A-Z0-9]/g, "").slice(0, 12), k = (url.searchParams.get("k") || "").replace(/[^a-z0-9]/g, "").slice(0, 40);
       const d = await db(env); if (!d || !id || !k) return json({ error: "הקישור לא תקין" }, env, 404);
@@ -1585,7 +1654,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v27", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v28", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
@@ -1594,6 +1663,15 @@ export default {
       const business = (b.business || "").toString().trim();
       if (!business) return json({ error: "business is required" }, env, 400);
       const input = { business, domain: (b.domain || "").toString().trim(), area: (b.area || "").toString().trim(), field: (b.field || "").toString().trim().slice(0, 120) };
+      if (b.plan && Array.isArray(b.plan.questions)) {   // confirmed preview: keep it short and plain
+        const clean = (x, m) => String(x || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, m);
+        const qs = b.plan.questions.map((q) => clean(q, 200)).filter((q) => q.length > 5).slice(0, Number(env.N_QUESTIONS || D.N_QUESTIONS));
+        if (qs.length) {
+          input.plan = { category: clean(b.plan.category, 80), questions: qs, rivals: (Array.isArray(b.plan.rivals) ? b.plan.rivals : []).map((r) => clean(r, 60)).filter(Boolean).slice(0, 6),
+            site_matches: b.plan.site_matches !== false, site_about: clean(b.plan.site_about, 80) };
+          input.qkey = (input.plan.category + "·" + qs.join("·") + "·" + input.plan.rivals.join(",")).slice(0, 900);   // distinct cache entry per confirmed plan
+        }
+      }
       if (env.TURNSTILE_SECRET && !(await turnstileOk(env, request, b.ts)))
         return json({ error: "אימות האבטחה נכשל. רעננו את הדף ונסו שוב." }, env, 403);
       const hit = await cachedResult(env, input);   // free: no new AI calls
