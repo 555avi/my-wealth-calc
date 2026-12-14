@@ -406,10 +406,12 @@ function jsonLdTypes(html) {
 async function auditSite(domain, area) {
   const base = siteBase(domain);
   if (!base) return null;
-  const [home, robots, llms, sitemap, asAI] = await Promise.all([
+  let [home, robots, llms, sitemap, asAI] = await Promise.all([
     getText(base + "/"), getText(base + "/robots.txt"), getText(base + "/llms.txt"), getText(base + "/sitemap.xml"),
     getText(base + "/", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"),
   ]);
+  if (!home.ok && home.status === 0) home = await getText(base + "/", UA, 12000);   // slow site: one more, longer try
+  if (!asAI.ok && asAI.status === 0 && home.ok) asAI = home;
   const checks = [];
   const add = (id, status, title, detail, fix) => checks.push({ id, status, title, detail, fix: status === "pass" ? null : fix });
 
@@ -418,7 +420,7 @@ async function auditSite(domain, area) {
     const wall = [401, 403, 429, 503].includes(home.status);
     if (wall) add("reach", "fail", "האתר פתוח לבוטים", `האתר חסם את הבוט שלנו (קוד ${home.status}), ולכן לא יכולנו לבדוק אותו. סביר שמערכת ההגנה מבוטים חוסמת גם חלק מבוטי ה-AI.`,
       "בדקו במערכת ההגנה מבוטים (למשל Cloudflare או חברת האחסון) שבוטי ה-AI מאושרים: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot. אם הם חסומים, המנועים לא יכולים לקרוא ולצטט את האתר.");
-    else add("reach", "fail", "האתר נגיש", `לא הצלחנו לפתוח את האתר (קוד ${home.status || "אין תגובה"}).`, "ודאו שהכתובת נכונה ושהאתר עולה. אם האתר לא נפתח לנו, הוא כנראה לא נפתח גם למנועי ה-AI.");
+    else add("reach", "fail", "האתר נגיש", (home.status ? `לא הצלחנו לפתוח את האתר (קוד ${home.status}).` : "האתר לא ענה גם אחרי 12 שניות. מנועי AI מוותרים על אתרים איטיים כאלה."), "ודאו שהכתובת נכונה ושהאתר עולה. אם האתר לא נפתח לנו, הוא כנראה לא נפתח גם למנועי ה-AI.");
     return { url: base, checks, passed: 0, total: checks.length, score: null, reachable: false, blocked: wall };
   }
   const html = home.body, text = stripTags(html), words = text.split(" ").filter(Boolean).length;
@@ -1456,7 +1458,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v23", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v24", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
