@@ -176,7 +176,7 @@
     #orderDlg input:not([type=checkbox]),#orderDlg textarea{width:100%;box-sizing:border-box;background:#fff;border:1px solid #cfd6e6;color:var(--txt);border-radius:12px;padding:11px 13px;font-size:16px;font-family:inherit;min-height:46px}
     #orderDlg::backdrop{background:rgba(15,23,42,.55)}
     #orderDlg{max-height:calc(100vh - 24px);overflow:auto;margin:auto;inset:0}
-    .checker input,.cta input,.wl input{flex:1 1 180px;background:#fff;border:1px solid #cfd6e6;color:var(--txt);border-radius:12px;padding:13px 14px;font-size:16px;font-family:inherit;min-height:48px}
+    .checker input,.cta input,.wl input,#field{flex:1 1 180px;background:#fff;border:1px solid #cfd6e6;color:var(--txt);border-radius:12px;padding:13px 14px;font-size:16px;font-family:inherit;min-height:48px}
     input:focus{outline:3px solid rgba(59,91,253,.25);border-color:var(--accent)}
     .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:12px;padding:13px 24px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;min-height:48px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
     .btn:hover{filter:brightness(1.07)}
@@ -256,10 +256,12 @@
   <div style="padding:18px 18px 14px">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div id="oTitle" style="font-weight:800;font-size:19px"></div><div id="oPrice" style="color:var(--muted);font-size:14px"></div></div>
       <button type="button" aria-label="סגירה" onclick="document.getElementById('orderDlg').close()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);min-height:0">×</button></div>
+    <div id="oNote" hidden style="background:#fff7e6;border:1px solid #f3d19c;border-radius:10px;padding:9px 11px;margin-top:10px;font-size:13.5px"></div>
     <form id="orderForm" style="display:grid;gap:8px;margin-top:12px">
       <input type="hidden" name="product">
       <input name="business" placeholder="שם העסק *" required maxlength="100" autocomplete="organization">
       <input name="domain" placeholder="כתובת האתר (אם יש)" dir="ltr" maxlength="120">
+      <input name="field" placeholder="מה העסק מוכר? *" required maxlength="120">
       <input name="area" placeholder="עיר / אזור" maxlength="60">
       <input name="name" placeholder="השם שלך *" required maxlength="60" autocomplete="name">
       <input name="phone" type="tel" placeholder="טלפון לוואטסאפ *" required dir="ltr" autocomplete="tel">
@@ -306,6 +308,7 @@
             <div class="inrow">
               <input id="biz" data-i18n-ph="bizPh" placeholder="שם העסק / המותג" autocomplete="off" aria-describedby="checkerTitle">
               <input id="domain" data-i18n-ph="domainPh" placeholder="כתובת האתר (אם יש)" autocomplete="off" aria-label="website">
+              <input id="field" placeholder="מה העסק מוכר? (למשל: גלידה) *" autocomplete="off" aria-label="what the business sells" maxlength="120">
               <input id="area" data-i18n-ph="areaPh" placeholder="אזור (לא חובה)" autocomplete="off" aria-label="area">
               <button class="btn" id="go" data-i18n="checkBtn">בדוק בחינם →</button>
             </div>
@@ -495,13 +498,15 @@ async function run(){
   if(!biz){document.getElementById('biz').focus();return;}
   const area=document.getElementById('area').value.trim();
   const domain=document.getElementById('domain').value.trim();
+  const field=document.getElementById('field').value.trim();
+  if(!field){const f=document.getElementById('field');f.focus();f.style.borderColor='#d93025';document.getElementById('status').textContent=LANG==='he'?'כתבו בכמה מילים מה העסק מוכר או עושה, כדי שנשאל את השאלות הנכונות.':'Tell us in a few words what the business sells.';return;}
   const d=I18N[LANG], st=document.getElementById('status'), go=document.getElementById('go');
   go.disabled=true; st.textContent=d.checking; document.getElementById('details').innerHTML=""; document.getElementById('auditBox').innerHTML="";
   if(domain){fetch(WORKER.replace('/api/check','/api/audit'),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({domain,area})}).then(r=>r.json()).then(a=>{if(a&&a.checks)document.getElementById('auditBox').innerHTML=auditHtml(a);}).catch(()=>{});}
   const steps=LANG==='he'?["בודקים את האתר שלך…","מנסחים שאלות כמו שלקוחות שואלים…","שואלים את Gemini…","בודקים כל תשובה: הוזכרת? באיזה מקום?","כמעט מוכן…"]:["Checking your website…","Writing questions customers ask…","Asking Gemini…","Checking every answer…","Almost ready…"];
   let si=0; st.textContent="⏳ "+steps[0]; const tick=setInterval(()=>{si=Math.min(si+1,steps.length-1);st.textContent="⏳ "+steps[si];},5000);
   try{
-    const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({business:biz,domain,area,ts:(TS_SITEKEY&&window.turnstile)?turnstile.getResponse(TS_ID):undefined})});
+    const r=await fetch(WORKER,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({business:biz,domain,area,field,ts:(TS_SITEKEY&&window.turnstile)?turnstile.getResponse(TS_ID):undefined})});
     const data=await r.json();
     if(TS_SITEKEY&&window.turnstile)turnstile.reset(TS_ID);
     if(!r.ok||data.error) throw new Error(data.error||("HTTP "+r.status));
@@ -553,12 +558,16 @@ function renderResult(data,d){
   const mentioned=data.mentioned||0, total=data.total||0;
   const summary=he?`העסק שלך הוזכר ב־<b>${mentioned} מתוך ${total}</b> תשובות של מנועי ה-AI לשאלות שלקוחות שואלים.`:`Your business was mentioned in <b>${mentioned} of ${total}</b> AI answers to questions customers ask.`;
   const meaning=he?(score<40?"המשמעות: הרבה לקוחות פוטנציאליים מקבלים את שם המתחרה במקומך — זה כסף שהולך למישהו אחר.":"המשמעות: אתה על המפה — אבל יש עוד מקום לתפוס מול המתחרים."):(score<40?"Meaning: many potential customers get a competitor's name instead of yours.":"Meaning: you're on the map — with room to grow against competitors.");
-  const siteLine=data.site_read?(he?"✓ קראנו את האתר שלך כדי לדייק את הבדיקה.":"✓ We read your website to tailor the check."):"";
+  let siteLine=data.site_read?(he?"✓ קראנו את האתר שלך כדי לדייק את הבדיקה.":"✓ We read your website to tailor the check."):"";
+  if(data.site_matches===false) siteLine=`<div style="background:#fff7e6;border:1px solid #f3d19c;border-radius:10px;padding:10px 12px;margin:8px 0;color:var(--ink)">⚠️ ${he?`האתר שהזנתם עוסק ב<b>${esc(data.site_about||'נושא אחר')}</b>, ולא נראה שהוא של העסק הזה. בדקנו בלי האתר. כדאי לבדוק את הכתובת ולהריץ שוב.`:`The website you entered seems to be about <b>${esc(data.site_about||'something else')}</b>, not this business. We checked without it.`}</div>`;
+  else if(data.audit&&data.audit.reachable===false) siteLine=`<div style="background:#fff7e6;border:1px solid #f3d19c;border-radius:10px;padding:10px 12px;margin:8px 0;color:var(--ink)">⚠️ ${he?'לא הצלחנו לפתוח את האתר, ולכן בדקנו בלי התוכן שלו. אם האתר לא נפתח לנו, כנראה שגם מנועי ה-AI לא קוראים אותו. איך מתקנים: בבדיקה הטכנית למטה.':'We could not open the website, so we checked without it.'}</div>`;
+  const comps=(data.competitors||[]);
+  const compHtml=comps.length?`<div style="margin-top:16px"><div style="font-weight:700;margin-bottom:7px">${he?`מי ה-AI ממליץ במקומך (${comps.length})`:`Who AI recommends instead (${comps.length})`}</div>${comps.map((c,i)=>`<div style="background:var(--panel2);border-radius:8px;padding:9px 11px;margin-bottom:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${i+1}. ${esc(c.name)}</b><span style="color:var(--muted);font-size:13px">${he?'הוזכר ב-':'in '}${c.share}%${he?' מהתשובות':' of answers'}</span></div>${c.why?`<div style="color:var(--muted);font-size:13px;margin-top:3px">${he?'מה ה-AI כתב: ':'What AI wrote: '}"${esc(c.why)}"</div>`:''}</div>`).join('')}<div style="color:var(--muted);font-size:12.5px">${he?'בדוח המלא: טבלת מתחרים לכל אחד מ-5 המנועים, ובאילו אתרים כל מתחרה מופיע ואתם לא.':'Full report: competitor table for all 5 engines and the sites each one appears on.'}</div></div>`:'';
   const listHdr=he?"אילו שאלות ה-AI כבר ממליץ עליך — ואילו לא:":"Which customer questions already recommend you — and which don't:";
   const rows=(data.questions||[]).map(x=>{const tag=x.mentioned?(he?"מוזכר":"mentioned"):(he?"לא מוזכר":"not mentioned");const c=x.mentioned?'var(--good)':'var(--bad)';return `<div style="padding:8px 0;border-bottom:1px solid var(--line);font-size:13px"><span style="color:${c};font-weight:700">${x.mentioned?'✓':'✗'}</span> <b style="color:${c};font-size:11.5px">${tag}</b> · ${esc(x.question)}${x.competitors&&x.competitors.length?`<div style="color:var(--muted);font-size:12px;margin-top:2px">${d.alsoSeen} ${esc(x.competitors.join(', '))}</div>`:''}</div>`;}).join('');
   const adv=(data.advice&&data.advice.length)?`<div style="margin-top:16px"><div style="font-weight:700;margin-bottom:7px">${d.adviceTitle}</div>${data.advice.map(a=>`<div style="background:var(--panel2);border-right:3px solid var(--accent);border-radius:6px;padding:9px 11px;margin-bottom:7px;font-size:13px">${esc(a)}</div>`).join('')}</div>`:'';
   document.getElementById('details').innerHTML=`<div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:14px"><div style="font-size:15px;margin-bottom:5px">${summary}</div><div style="color:var(--muted);font-size:12.5px">${meaning}</div>${siteLine?`<div style="color:var(--good);font-size:12px;margin-top:7px">${siteLine}</div>`:''}</div><div style="font-weight:700;font-size:13px;margin:16px 0 4px">${listHdr}</div>${rows}<div style="color:var(--muted);font-size:12px;margin-top:10px">${d.engineLine} ${data.live||0} ${LANG==='he'?'מנועים':'engines'} · ${data.mentioned}/${data.total} ${d.mentionsWord}</div>${adv}`;
-  document.getElementById('details').insertAdjacentHTML('beforeend',transparencyHtml(data));
+  document.getElementById('details').insertAdjacentHTML('beforeend',compHtml+transparencyHtml(data));
   if(data.id&&!data.shared)rememberCheck(data);
   if(data.mode==='free'){
     const g=(data.engines||[])[0];
@@ -670,7 +679,7 @@ document.getElementById('area').addEventListener('keydown',e=>{if(e.key==='Enter
 const LEAD="https://cited-engine.555666r0.workers.dev/api/lead";
 const sendBtn=document.getElementById('send'); if(sendBtn) sendBtn.onclick=()=>openOrder('report');
 document.querySelectorAll("[data-plan]").forEach(b=>b.onclick=()=>openOrder(b.getAttribute("data-plan")));
-const PRODUCTS_UI={report:["דוח נראוּת מלא","₪690 · חד-פעמי"],monitor:["מעקב חודשי","₪249 לחודש · מתחיל אחרי דוח מלא"],bundle:["חבילת צמיחה: מעקב + עוזר AI","₪399 לחודש · מתחיל אחרי דוח מלא"],done_for_you:["עושים בשבילכם","₪1,490 לחודש · נחזור אליכם לשיחת התאמה"]};
+const PRODUCTS_UI={report:["דוח נראוּת מלא","₪690 · חד-פעמי"],report_basic:["דוח בסיסי (בלי בדיקת אתר)","₪129 · חד-פעמי · 5 מנועים, 3 שאלות"],monitor:["מעקב חודשי","₪249 לחודש · מתחיל אחרי דוח מלא"],bundle:["חבילת צמיחה: מעקב + עוזר AI","₪399 לחודש · מתחיל אחרי דוח מלא"],done_for_you:["עושים בשבילכם","₪1,490 לחודש · נחזור אליכם לשיחת התאמה"]};
 function openOrder(p){
   if(!PRODUCTS_UI[p])p='report';
   const f=document.getElementById('orderForm'); f.product.value=p;
@@ -678,6 +687,10 @@ function openOrder(p){
   const v=(id)=>(document.getElementById(id)||{}).value||'';
   if(!f.business.value)f.business.value=(LAST_DATA&&LAST_DATA.business)||v('biz'); if(!f.domain.value)f.domain.value=(LAST_DATA&&LAST_DATA.domain)||v('domain'); if(!f.area.value)f.area.value=v('area');
   document.getElementById('oErr').textContent=''; document.getElementById('oDone').hidden=true; f.style.display='grid';
+  const unreachable=LAST_DATA&&LAST_DATA.audit&&LAST_DATA.audit.reachable===false, note=document.getElementById('oNote');
+  note.hidden=!(unreachable&&(p==='report'||p==='report_basic'));
+  note.innerHTML=p==='report'?'⚠️ לא הצלחנו לפתוח את האתר שלכם. בדוח המלא חסרות אז הבדיקה הטכנית והתוכן שנכתב מהאתר. אפשר <a href="#checker" onclick="document.getElementById(\'orderDlg\').close()">לתקן ולבדוק שוב בחינם</a>, או לבחור <a href="#" onclick="openOrder(\'report_basic\');return false">דוח בסיסי ב-₪129</a>.':'הדוח הבסיסי: 5 מנועי AI עם חיפוש חי על 3 שאלות לקוחות, ציון ומתחרים. בלי בדיקת אתר ובלי תוכן מוכן. אחרי שהאתר יתוקן, אפשר לשדרג לדוח המלא ולשלם רק את ההפרש.';
+  if(!f.field.value) f.field.value=(LAST_DATA&&LAST_DATA.field)||v('field');
   const dlg=document.getElementById('orderDlg'); if(dlg.showModal)dlg.showModal(); else dlg.setAttribute('open','');
   setTimeout(()=>f.business.value?f.name.focus():f.business.focus(),50);
 }
@@ -686,7 +699,7 @@ document.getElementById('orderForm').onsubmit=async(e)=>{
   if(!f.terms.checked){err.textContent='צריך לאשר את תנאי השירות.';return;}
   btn.disabled=true; err.textContent='';
   try{
-    const r=await fetch(WORKER.replace('/api/check','/api/order'),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product:f.product.value,business:f.business.value,domain:f.domain.value,area:f.area.value,name:f.name.value,phone:f.phone.value,email:f.email.value,note:f.note.value,terms:true,marketing:f.marketing.checked,check_id:(LAST_DATA&&LAST_DATA.id)||''})});
+    const r=await fetch(WORKER.replace('/api/check','/api/order'),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product:f.product.value,business:f.business.value,domain:f.domain.value,area:f.area.value,name:f.name.value,phone:f.phone.value,email:f.email.value,field:f.field.value,note:f.note.value,terms:true,marketing:f.marketing.checked,check_id:(LAST_DATA&&LAST_DATA.id)||''})});
     const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||'שגיאה');
     if(d.status_url){ location.href=d.status_url; return; }
     f.style.display='none'; const done=document.getElementById('oDone'); done.hidden=false;

@@ -279,22 +279,28 @@ async function fetchSite(domain) {
   } catch (_) { return ""; }
 }
 
-async function planCheck(env, id, { business, domain, area, n, siteText }) {
-  let qs = [], category = business;
+async function planCheck(env, id, { business, domain, area, n, siteText, field }) {
+  let qs = [], category = field || business, site_matches = true, site_about = "";
   try {
     const out = await ask(env, id, {
       jsonOut: true,
-      input: `A business: name "${business}", website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""} 1) Identify the real SERVICE/PRODUCT category a customer would hire or buy (short, Hebrew) — based on the website content if given, NOT the brand name itself. 2) Write ${n} natural questions a real customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency). Do NOT put the brand name in the questions. Return JSON only: {"category":"...","questions":["...","..."]}`,
+      input: `A business: name "${business}"${field ? `, the owner says it sells / does: "${field}"` : ""}, website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""}
+1) Identify the real SERVICE/PRODUCT category a customer would hire or buy (short, Hebrew). ${field ? "The owner's description is the most reliable source." : "Use the website content if given, and the common meaning of words in the business name (for example גלידה = ice cream)."}
+2) site_matches: false if the website content is clearly about a different business or a different field than the name${field ? " and the owner's description" : ""} (for example a wrong address), otherwise true. site_about: what the website is about, in a few Hebrew words.
+3) Write ${n} natural questions a real customer would ask an AI assistant to get a recommendation in that category${area ? " in " + area : ""}, in Hebrew, varied (general, price, urgency). Do NOT put the brand name in the questions.
+Return JSON only: {"category":"...","site_matches":true,"site_about":"...","questions":["...","..."]}`,
     });
     const p = parseJSON(out) || {};
-    category = p.category || business;
+    site_matches = !(siteText && p.site_matches === false);
+    site_about = String(p.site_about || "").slice(0, 80);
+    category = p.category || field || business;
     qs = Array.isArray(p.questions) ? p.questions.filter((x) => typeof x === "string" && x.trim()) : [];
   } catch (_) {}
   if (!qs.length) {
     const loc = area ? " " + area : "";
     qs = [`${category} מומלץ${loc}`, `הכי טוב ${category}${loc}`, `איך בוחרים ${category}`, `${category} אמין${loc}`];
   }
-  return { category, questions: qs.slice(0, n) };
+  return { category, questions: qs.slice(0, n), site_matches, site_about };
 }
 
 // Smart judge: does the answer mention/recommend the business? Understands cross-language
@@ -574,25 +580,27 @@ function buildAdvice({ score, questions, competitors, engines, site_read, audit 
 function freeEnv(env) { return { ...env, OPENROUTER_API_KEY: "", OPENAI_API_KEY: "", GEMINI_DIRECT: "1", __free: "1" }; }
 const LOCKED = ["ChatGPT", "Claude", "Perplexity", "Grok"];
 
-async function prepare(env, { business, domain, area }, n, baselineId) {
+async function prepare(env, { business, domain, area, field }, n, baselineId) {
   const audit = await auditSite(domain, area).catch(() => null);
   const siteText = (audit && audit.site_text) || (await fetchSite(domain));
-  const plan = await planCheck(env, baselineId, { business, domain, area, n, siteText });
-  return { audit, siteText, category: plan.category, questions: plan.questions };
+  let plan = await planCheck(env, baselineId, { business, domain, area, n, siteText, field });
+  // The address points at a different business: do not build questions from someone else's site.
+  if (!plan.site_matches) plan = { ...(await planCheck(env, baselineId, { business, domain: "", area, n, siteText: "", field })), site_matches: false, site_about: plan.site_about };
+  return { audit, siteText: plan.site_matches ? siteText : "", category: plan.category, questions: plan.questions, site_matches: plan.site_matches, site_about: plan.site_about };
 }
 
-async function runCheck(env, { business, domain, area }, { mode = "free" } = {}) {
+async function runCheck(env, { business, domain, area, field }, { mode = "free" } = {}) {
   const e = mode === "free" ? freeEnv(env) : env;
   const n = Number(env.N_QUESTIONS || D.N_QUESTIONS);
   const ids = mode === "free" ? (env.GEMINI_API_KEY ? ["gemini"] : []) : liveEngineIds(env);
-  const prep = await prepare(e, { business, domain, area }, n, ids[0] || "gemini");
+  const prep = await prepare(e, { business, domain, area, field }, n, ids[0] || "gemini");
   const settled = await Promise.all(ids.map((id) =>
     runEngine(e, id, { business, domain, questions: prep.questions }).then((r) => ({ id, ...r })).catch((err) => ({ id, error: String((err && err.message) || err) }))
   ));
-  return aggregate(e, { business, domain, area, mode, ...prep, settled });
+  return aggregate(e, { business, domain, area, field, mode, ...prep, settled });
 }
 
-function aggregate(env, { business, domain, area, mode, audit, siteText, category, questions, settled }) {
+function aggregate(env, { business, domain, area, mode, audit, siteText, category, questions, settled, site_matches, site_about, field }) {
   // An engine counts only if it answered at least 2 of every 3 questions; a score from a
   // handful of answers would mislead the customer.
   const minAnswers = Math.ceil((questions.length * Math.max(1, Number(env.RUNS || D.RUNS)) * 2) / 3);
@@ -603,7 +611,7 @@ function aggregate(env, { business, domain, area, mode, audit, siteText, categor
       return { business, category, area: area || null, mode, score: null, knows: 0, live: 0, mentioned: 0, total: 0,
         questions: questions.map((q) => ({ question: q, mentioned: false })), competitors: [], engines: [], answers: [], sources: [],
         advice: buildAdvice({ score: 50, questions: [], competitors: [], engines: [], site_read: !!siteText, audit }).slice(0, 3),
-        audit: auditOut, locked: LOCKED, ai_unavailable: true, site_read: !!siteText, checked_at: new Date().toISOString(),
+        audit: auditOut, locked: LOCKED, ai_unavailable: true, site_read: !!siteText, site_matches: site_matches !== false, site_about: site_about || "", checked_at: new Date().toISOString(),
         engine_errors: settled.map((x) => (x.error || (x.per || []).map((p) => p.err).find(Boolean) || `answered ${x.total || 0}`).slice(0, 200)) };
     }
     throw new Error("all engines failed: " + settled.map((s) => s.error).join(" | "));
@@ -625,6 +633,12 @@ function aggregate(env, { business, domain, area, mode, audit, siteText, categor
     .filter((x) => x.share > 0)
     .sort((a, b) => b.share - a.share)
     .slice(0, 5);
+  // Why each competitor came up: the sentence the AI itself wrote about it (no extra AI call).
+  const allText = live.flatMap((r) => r.per.flatMap((x) => (x.items || []).map((it) => it.text || ""))).join("\n");
+  for (const c of competitors) {
+    const sent = allText.split(/(?<=[.!?])\s+|\n+/).map((x) => x.replace(/[*#_`>]/g, "").trim()).find((x) => x.length > 15 && norm(x).includes(norm(c.name)));
+    if (sent) c.why = sent.slice(0, 220);
+  }
 
   const liveScore = Math.round(live.reduce((s, r) => s + r.score, 0) / live.length);
   const knows = live.filter((r) => r.mentions > 0).length;
@@ -671,7 +685,7 @@ function aggregate(env, { business, domain, area, mode, audit, siteText, categor
     first_place: pos.filter((x) => x === 1).length, sentiment,
     runs: Math.max(1, Number(env.RUNS || D.RUNS)),
     preview: live.every((r) => r.id === "workersai" || r.id === "openrouter"),
-    site_read: !!siteText,
+    site_read: !!siteText, site_matches: site_matches !== false, site_about: site_about || "", field: field || "",
     audit: auditOut, mode, locked: mode === "free" ? LOCKED : [],
     checked_at: new Date().toISOString(),
     note: "Real check — each score comes from live queries to that engine.",
@@ -863,13 +877,13 @@ async function adminTables(d) {
 let orderColsReady = false;
 async function orderCols(d) {
   if (orderColsReady) return;
-  for (const col of ["okey TEXT", "job_id TEXT", "busy_until TEXT", "fails INTEGER DEFAULT 0", "marketing INTEGER DEFAULT 0", "seller TEXT"]) { try { await d.prepare(`ALTER TABLE orders ADD COLUMN ${col}`).run(); } catch (_) {} }
+  for (const col of ["field TEXT", "okey TEXT", "job_id TEXT", "busy_until TEXT", "fails INTEGER DEFAULT 0", "marketing INTEGER DEFAULT 0", "seller TEXT"]) { try { await d.prepare(`ALTER TABLE orders ADD COLUMN ${col}`).run(); } catch (_) {} }
   orderColsReady = true;
 }
 // Paid orders produce their report by themselves: one step per call, from the cron or from the
 // customer's status page (each request has its own outside-call budget). A short lock stops two
 // callers from running the same step twice.
-const AUTO_REPORT = ["report", "monitor", "bundle", "done_for_you"];
+const AUTO_REPORT = ["report", "report_basic", "monitor", "bundle", "done_for_you"];
 async function advanceOrder(env, id) {
   if (!env.OPENROUTER_API_KEY) return "off";
   const d = await db(env); await adminTables(d); await orderCols(d); await monitorsTable(d);
@@ -880,7 +894,7 @@ async function advanceOrder(env, id) {
   try {
     if (!AUTO_REPORT.includes(o.product)) { await unlock(); return "manual"; }
     if (!o.job_id) {
-      const s = await reportStep(env, { step: "start", business: o.business, domain: o.domain, area: o.area, email: o.email, phone: o.phone });
+      const s = await reportStep(env, { step: "start", business: o.business, domain: o.product === "report_basic" ? "" : o.domain, area: o.area, field: o.field || "", email: o.email, phone: o.phone, basic: o.product === "report_basic" });
       await d.prepare("UPDATE orders SET job_id = ?, busy_until = NULL WHERE id = ?").bind(s.id, id).run();
       return "started";
     }
@@ -898,11 +912,11 @@ async function advanceOrder(env, id) {
     const f = await reportStep(env, { step: "finish", id: o.job_id });
     await d.prepare("UPDATE orders SET report_id = ?, status = 'delivered', busy_until = NULL, updated = datetime('now') WHERE id = ?").bind(f.id, id).run();
     await d.prepare("UPDATE payments SET report_id = ? WHERE note = ? AND (report_id IS NULL OR report_id = '')").bind(f.id, "הזמנה " + id).run().catch(() => {});
-    if (o.product !== "report") {   // monthly products continue from this report
+    if (!["report", "report_basic"].includes(o.product)) {   // monthly products continue from this report
       await d.prepare("INSERT INTO monitors (id, business, domain, area, email, next_run, last_report) VALUES (?,?,?,?,?,datetime('now','+30 days'),?)")
         .bind(newId(), o.business, o.domain || "", o.area || "", o.email || "", f.id).run();
     }
-    await notify(env, `✅ דוח מוכן אוטומטית להזמנה ${id}: ${o.business} · ציון ${f.score}%\nhttps://topanswerai.com/report.html?id=${f.id}${o.product !== "report" ? "\nנוסף למעקב חודשי." : ""}${o.product === "bundle" || o.product === "done_for_you" ? "\nלהשלים ידנית: יצירת עוזר AI / תחילת עבודה." : ""}`);
+    await notify(env, `✅ דוח מוכן אוטומטית להזמנה ${id}: ${o.business} · ציון ${f.score}%\nhttps://topanswerai.com/report.html?id=${f.id}${!["report", "report_basic"].includes(o.product) ? "\nנוסף למעקב חודשי." : ""}${o.product === "bundle" || o.product === "done_for_you" ? "\nלהשלים ידנית: יצירת עוזר AI / תחילת עבודה." : ""}`);
     return "finished";
   } catch (e) {
     await d.prepare("UPDATE orders SET busy_until = NULL, fails = fails + 1 WHERE id = ?").bind(id).run();
@@ -914,10 +928,11 @@ async function addSpend(env, usd, what) {
   const v = Number(usd); if (!(v > 0)) return;
   try { const d = await db(env); if (!d) return; await adminTables(d); await d.prepare("INSERT INTO spend (what, usd) VALUES (?,?)").bind(String(what || "").slice(0, 80), v).run(); } catch (_) {}
 }
-const PRODUCTS = ["report", "monitor", "assistant", "kit", "bundle", "done_for_you", "other"];
+const PRODUCTS = ["report", "report_basic", "monitor", "assistant", "kit", "bundle", "done_for_you", "other"];
 // What can be ordered from the site. Prices live here (the server), never trusted from the browser.
 const CATALOG = {
   report: { name: "דוח נראוּת מלא", price: 690, per: "" },
+  report_basic: { name: "דוח בסיסי (בלי בדיקת אתר)", price: 129, per: "" },
   monitor: { name: "מעקב חודשי", price: 249, per: "לחודש" },
   bundle: { name: "חבילת צמיחה (מעקב + עוזר)", price: 399, per: "לחודש" },
   done_for_you: { name: "עושים בשבילכם", price: 1490, per: "לחודש" },
@@ -1047,16 +1062,16 @@ async function reportStep(env, b) {
   const save = (id, st) => d.prepare("INSERT OR REPLACE INTO report_jobs (id, state) VALUES (?, ?)").bind(id, JSON.stringify(st)).run();
 
   if (b.step === "start") {
-    const input = { business: String(b.business || "").trim(), domain: String(b.domain || "").trim(), area: String(b.area || "").trim() };
+    const input = { business: String(b.business || "").trim(), domain: String(b.domain || "").trim(), area: String(b.area || "").trim(), field: String(b.field || "").trim().slice(0, 120) };
     if (!input.business) throw new Error("business is required");
-    const n = Math.min(Number(b.questions || env.REPORT_QUESTIONS || 10), 15);
+    const n = b.basic ? 3 : Math.min(Number(b.questions || env.REPORT_QUESTIONS || 10), 15);
     const ids = liveEngineIds(env);
     const prep = await prepare(env, input, n, ids[0] || "gemini");
     if (Array.isArray(b.reuse_questions) && b.reuse_questions.length) prep.questions = b.reuse_questions.slice(0, 15);   // monthly: same questions, comparable
     const id = newId();
     const brand = b.brand && b.brand.name ? { name: String(b.brand.name).slice(0, 60), logo: /^https:\/\//.test(b.brand.logo || "") ? String(b.brand.logo).slice(0, 300) : "", color: /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "" } : null;
     const contact = { email: String(b.email || "").trim().slice(0, 120), phone: String(b.phone || "").replace(/[^\d+]/g, "").slice(0, 16) };
-    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null, brand, contact });
+    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null, brand, contact, basic: !!b.basic });
     return { id, engines: ids, questions: prep.questions, category: prep.category };
   }
   const st = await load(String(b.id || ""));
@@ -1076,7 +1091,8 @@ async function reportStep(env, b) {
     r.gaps = gapAnalysis(r.answers, r.business);
     r.matrix = competitorMatrix(r.answers);
     r.site_text = (st.audit && st.audit.site_text) || st.siteText || "";
-    r.kit = await buildKit(env, r);
+    r.kit = st.basic ? null : await buildKit(env, r);
+    if (st.basic) r.basic = true;
     delete r.site_text;
     r.type = "report";
     if (st.brand) r.brand = st.brand;   // agency white-label
@@ -1231,7 +1247,7 @@ async function db(env) {
 }
 // Saved results: a shareable link per check, and a 24h cache so the same business is not
 // re-checked (and re-paid) again and again. Same inputs within 24h = the same result.
-const resultKey = (i) => [i.business, i.domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, ""), i.area].map(norm).join("|");
+const resultKey = (i) => [i.business, i.domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, ""), i.area, i.field || ""].map(norm).join("|");
 function newId() {
   const a = "abcdefghijkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(10));
   return [...b].map((x) => a[x % a.length]).join("");
@@ -1491,9 +1507,9 @@ export default {
       if (!email && AUTO_REPORT.includes(b.product)) return json({ error: "צריך מייל, כדי שהדוח והקבלה יגיעו אליכם." }, env, 400);
       const id = "T" + Date.now().toString(36).slice(-5).toUpperCase() + Math.random().toString(36).slice(2, 4).toUpperCase();
       const okey = newId() + newId();
-      await d.prepare("INSERT INTO orders (id, product, price, business, domain, area, name, phone, email, note, check_id, bot_id, okey, marketing, seller) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      await d.prepare("INSERT INTO orders (id, product, price, business, domain, area, name, phone, email, note, check_id, bot_id, okey, marketing, seller, field) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(id, b.product, item.price, business, String(b.domain || "").trim().slice(0, 120), String(b.area || "").trim().slice(0, 60), name, phone, email,
-          String(b.note || "").trim().slice(0, 500), String(b.check_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), String(b.bot_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), okey, b.marketing ? 1 : 0, (await getSettings(d, ["seller_name"])).seller_name || "").run();
+          String(b.note || "").trim().slice(0, 500), String(b.check_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), String(b.bot_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), okey, b.marketing ? 1 : 0, (await getSettings(d, ["seller_name"])).seller_name || "", String(b.field || "").trim().slice(0, 120)).run();
       const job = notify(env, `🛒 הזמנה חדשה ${id}: ${item.name} · ₪${item.price}${item.per ? " " + item.per : ""}\n${business}${b.domain ? " · " + String(b.domain).slice(0, 60) : ""}\n${name} · ${phone}${email ? " · " + email : ""}\nלטיפול: topanswerai.com/panel.html ← הזמנות`);
       if (ctx && ctx.waitUntil) ctx.waitUntil(job);
       const status_url = `https://topanswerai.com/order.html?o=${id}&k=${okey}`;
@@ -1569,7 +1585,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v25", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v26", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
@@ -1577,7 +1593,7 @@ export default {
       try { b = await request.json(); } catch (_) { return json({ error: "invalid JSON body" }, env, 400); }
       const business = (b.business || "").toString().trim();
       if (!business) return json({ error: "business is required" }, env, 400);
-      const input = { business, domain: (b.domain || "").toString().trim(), area: (b.area || "").toString().trim() };
+      const input = { business, domain: (b.domain || "").toString().trim(), area: (b.area || "").toString().trim(), field: (b.field || "").toString().trim().slice(0, 120) };
       if (env.TURNSTILE_SECRET && !(await turnstileOk(env, request, b.ts)))
         return json({ error: "אימות האבטחה נכשל. רעננו את הדף ונסו שוב." }, env, 403);
       const hit = await cachedResult(env, input);   // free: no new AI calls
