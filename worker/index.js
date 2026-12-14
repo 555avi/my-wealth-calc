@@ -205,7 +205,7 @@ function extractSources(data) {
 }
 
 async function callOpenRouter(env, { model, input, jsonOut, web = false, withSources = false }) {
-  const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900 };
+  const body = { model, messages: [{ role: "user", content: input }], max_tokens: jsonOut ? 400 : 900, usage: { include: true } };
   if (jsonOut) body.response_format = { type: "json_object" };
   if (web && !model.startsWith("perplexity/")) body.plugins = [{ id: "web", max_results: Number(env.WEB_RESULTS || 3) }]; // web results are billed per result
   for (let i = 0; i < 2; i++) {
@@ -217,6 +217,7 @@ async function callOpenRouter(env, { model, input, jsonOut, web = false, withSou
     if ((r.status === 503 || r.status === 429) && i < 1) { await new Promise((s) => setTimeout(s, 800)); continue; }
     if (!r.ok) throw new Error("OpenRouter " + r.status + " " + (await r.text().catch(() => "")).slice(0, 300));
     const data = await r.json();
+    await addSpend(env, data.usage && data.usage.cost, model);
     const text = data.choices?.[0]?.message?.content || "";
     return withSources ? { text, sources: extractSources(data) } : text;
   }
@@ -737,11 +738,12 @@ Return JSON only:
   const models = [env.OR_KIT_MODEL || "anthropic/claude-sonnet-5.5", OR_JUDGE_MODEL];
   for (const model of models) {
     try {
-      const body = { model, messages: [{ role: "user", content: input }], max_tokens: 5000, response_format: { type: "json_object" } };
+      const body = { model, messages: [{ role: "user", content: input }], max_tokens: 5000, response_format: { type: "json_object" }, usage: { include: true } };
       const res = await tFetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST",
         headers: { Authorization: "Bearer " + env.OPENROUTER_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) }, 90000);
       if (!res.ok) continue;
       const d = await res.json();
+      await addSpend(env, d.usage && d.usage.cost, model + " kit");
       const k = parseJSON(d.choices?.[0]?.message?.content || "");
       if (k && Array.isArray(k.plan) && k.plan.length) return { ...k, model };
     } catch (_) {}
@@ -774,13 +776,25 @@ async function monitorsTable(d) {
 async function cleanup(env) {
   const d = await db(env); if (!d) return;
   const run = (sql) => d.prepare(sql).run().catch(() => {});
-  await run("DELETE FROM results WHERE ts < datetime('now','-90 days')");       // shared results + reports: 90 days
+  await run("DELETE FROM results WHERE ts < datetime('now','-90 days') AND rkey NOT LIKE 'R|%'");   // free results: 90 days
+  await run("DELETE FROM results WHERE ts < datetime('now','-730 days')");                         // paid reports: 2 years (customer can get them back)
   await run("DELETE FROM report_jobs WHERE ts < datetime('now','-7 days')");     // in-progress report state
   await run("DELETE FROM checks WHERE ts < datetime('now','-180 days')");        // anonymous usage log (hashed IP)
   await run("DELETE FROM bot_leads WHERE ts < datetime('now','-365 days')");     // assistant leads: 12 months
 }
+async function expiryAlerts(env) {   // once a day: tell the founder which assistants end in the next 3 days
+  const d = await db(env); if (!d || !env.TELEGRAM_BOT_TOKEN) return;
+  await settings(env); await botsTable(d);
+  const today = new Date().toISOString().slice(0, 10);
+  const last = await d.prepare("SELECT v FROM settings WHERE k = 'expiry_day'").first();
+  if (last && last.v === today) return;
+  await d.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('expiry_day', ?)").bind(today).run();
+  const rows = (await d.prepare("SELECT business, email, trial_until FROM bots WHERE active = 1 AND trial_until BETWEEN datetime('now') AND datetime('now','+3 days') ORDER BY trial_until").all()).results || [];
+  if (rows.length) await notify(env, "⏳ עוזרים שמסתיימים ב-3 הימים הקרובים:\n" + rows.map((r) => `• ${r.business} · ${r.email || ""} · עד ${String(r.trial_until).slice(0, 10)}`).join("\n") + "\nלהארכה: topanswerai.com/panel.html ← עוזרים");
+}
 async function tick(env) {
   await cleanup(env).catch(() => {});
+  await expiryAlerts(env).catch(() => {});
   if (!env.REPORT_KEY || !env.OPENROUTER_API_KEY || env.MONITOR_ON === "0") return "off";
   const d = await db(env); if (!d) return "no db";
   await monitorsTable(d);
@@ -818,13 +832,111 @@ async function tick(env) {
   try {
     let brand = null;
     if (due.last_report) { const pr = await d.prepare("SELECT data FROM results WHERE id = ?").bind(due.last_report).first().catch(() => null); if (pr) brand = JSON.parse(pr.data).brand || null; }
-    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse, brand });
+    const s = await reportStep(env, { step: "start", business: due.business, domain: due.domain, area: due.area, monitor_id: due.id, prev_id: due.last_report || null, reuse_questions: reuse, brand, email: due.email });
     await d.prepare("UPDATE monitors SET job_id = ? WHERE id = ?").bind(s.id, due.id).run();
     return "started " + s.id;
   } catch (e) {
     await d.prepare("UPDATE monitors SET fails = fails + 1, next_run = datetime('now','+1 day') WHERE id = ?").bind(due.id).run();
     return "start failed";
   }
+}
+
+// --- Admin panel data: customers, payments, spend -----------------------------------------
+async function adminTables(d) {
+  await d.batch([
+    d.prepare(`CREATE TABLE IF NOT EXISTS reports_index (report_id TEXT PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), business TEXT, domain TEXT, area TEXT, email TEXT, phone TEXT, monitor_id TEXT, brand TEXT, score INTEGER)`),
+    d.prepare(`CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')), paid_on TEXT, business TEXT, email TEXT, phone TEXT,
+      product TEXT, amount REAL, currency TEXT DEFAULT 'ILS', method TEXT, receipt TEXT, report_id TEXT, note TEXT, void INTEGER DEFAULT 0)`),
+    d.prepare(`CREATE TABLE IF NOT EXISTS spend (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT (datetime('now')), day TEXT DEFAULT (date('now')), what TEXT, usd REAL)`),
+  ]);
+}
+async function addSpend(env, usd, what) {
+  const v = Number(usd); if (!(v > 0)) return;
+  try { const d = await db(env); if (!d) return; await adminTables(d); await d.prepare("INSERT INTO spend (what, usd) VALUES (?,?)").bind(String(what || "").slice(0, 80), v).run(); } catch (_) {}
+}
+const PRODUCTS = ["report", "monitor", "assistant", "kit", "bundle", "done_for_you", "other"];
+async function adminStep(env, b) {
+  const d = await db(env); if (!d) throw new Error("database not connected");
+  await adminTables(d); await monitorsTable(d); await botsTable(d);
+  const all = async (sql, ...args) => ((await d.prepare(sql).bind(...args).all()).results || []);
+  const one = (sql, ...args) => d.prepare(sql).bind(...args).first();
+  if (b.step === "admin_overview") {
+    const cnt = async (sql) => ((await one(sql)) || {}).n || 0;
+    const money = async (where) => all(`SELECT currency, ROUND(SUM(amount),2) AS total, COUNT(*) AS n FROM payments WHERE void = 0 ${where} GROUP BY currency`);
+    return {
+      checks: { today: await cnt("SELECT COUNT(*) n FROM checks WHERE day = date('now')"), d7: await cnt("SELECT COUNT(*) n FROM checks WHERE ts > datetime('now','-7 days')"), d30: await cnt("SELECT COUNT(*) n FROM checks WHERE ts > datetime('now','-30 days')") },
+      leads: { d30: await cnt("SELECT COUNT(*) n FROM leads WHERE ts > datetime('now','-30 days')"), all: await cnt("SELECT COUNT(*) n FROM leads") },
+      reports: { d30: await cnt("SELECT COUNT(*) n FROM reports_index WHERE ts > datetime('now','-30 days')"), all: await cnt("SELECT COUNT(*) n FROM reports_index") },
+      monitors_active: await cnt("SELECT COUNT(*) n FROM monitors WHERE active = 1"),
+      bots: { active: await cnt("SELECT COUNT(*) n FROM bots WHERE active = 1"), trial: await cnt("SELECT COUNT(*) n FROM bots WHERE active = 1 AND trial_until > datetime('now')") },
+      bot_leads_d30: await cnt("SELECT COUNT(*) n FROM bot_leads WHERE ts > datetime('now','-30 days')"),
+      revenue: { month: await money("AND COALESCE(paid_on, date(ts)) >= date('now','start of month')"), all: await money(""),
+        by_product: await all("SELECT product, currency, ROUND(SUM(amount),2) total, COUNT(*) n FROM payments WHERE void = 0 GROUP BY product, currency ORDER BY total DESC") },
+      spend_usd: { month: ((await one("SELECT ROUND(SUM(usd),4) n FROM spend WHERE day >= date('now','start of month')")) || {}).n || 0,
+        all: ((await one("SELECT ROUND(SUM(usd),4) n FROM spend")) || {}).n || 0,
+        by_day: await all("SELECT day, ROUND(SUM(usd),4) usd, COUNT(*) calls FROM spend WHERE day >= date('now','-30 days') GROUP BY day ORDER BY day DESC") },
+      recent_checks: await all("SELECT ts, business, domain, area, score, ok FROM checks ORDER BY id DESC LIMIT 15"),
+    };
+  }
+  if (b.step === "admin_search") {   // one box: email, phone, business, domain or report id
+    const q = String(b.q || "").trim().slice(0, 80); if (q.length < 2) throw new Error("לפחות 2 תווים לחיפוש");
+    const like = "%" + q.replace(/[%_]/g, "") + "%", digits = q.replace(/\D/g, ""), ph = digits.length >= 6 ? "%" + digits.slice(-9) + "%" : "~none~";
+    return {
+      reports: await all("SELECT * FROM reports_index WHERE report_id = ? OR business LIKE ? OR domain LIKE ? OR email LIKE ? OR phone LIKE ? ORDER BY ts DESC LIMIT 50", q, like, like, like, ph),
+      payments: await all("SELECT * FROM payments WHERE business LIKE ? OR email LIKE ? OR phone LIKE ? OR receipt LIKE ? OR report_id = ? ORDER BY id DESC LIMIT 50", like, like, ph, like, q),
+      leads: await all("SELECT id, ts, email, business, plan, score, source FROM leads WHERE email LIKE ? OR business LIKE ? ORDER BY id DESC LIMIT 50", like, like),
+      monitors: await all("SELECT id, ts, business, domain, email, active, next_run, last_report, fails FROM monitors WHERE business LIKE ? OR domain LIKE ? OR email LIKE ? ORDER BY ts DESC LIMIT 50", like, like, like),
+      bots: await all("SELECT id, ts, business, contact, email, active, trial_until, owner_key, tg_chat IS NOT NULL AS tg FROM bots WHERE business LIKE ? OR email LIKE ? OR contact LIKE ? OR id = ? ORDER BY ts DESC LIMIT 50", like, like, like, q),
+    };
+  }
+  if (b.step === "admin_customers") {   // everyone who paid or got a paid product, newest first
+    return { customers: await all(`SELECT business, MAX(email) email, MAX(phone) phone, MAX(ts) last, COUNT(*) n, GROUP_CONCAT(DISTINCT src) kinds FROM (
+        SELECT business, email, phone, ts, 'payment' src FROM payments WHERE void = 0
+        UNION ALL SELECT business, email, phone, ts, 'report' FROM reports_index
+        UNION ALL SELECT business, email, '' , ts, 'monitor' FROM monitors WHERE active = 1
+        UNION ALL SELECT business, email, contact, ts, 'assistant' FROM bots WHERE active = 1)
+      GROUP BY LOWER(TRIM(business)) ORDER BY last DESC LIMIT 300`) };
+  }
+  if (b.step === "admin_leads") {
+    return { leads: await all("SELECT id, ts, email, business, plan, score, source, consent FROM leads ORDER BY id DESC LIMIT 200"),
+      bot_leads: await all("SELECT l.id, l.ts, l.name, l.phone, l.note, b.business FROM bot_leads l LEFT JOIN bots b ON b.id = l.bot_id ORDER BY l.id DESC LIMIT 200") };
+  }
+  if (b.step === "admin_bots") {
+    return { bots: await all(`SELECT b.id, b.ts, b.business, b.contact, b.email, b.active, b.trial_until, b.owner_key, b.tg_chat IS NOT NULL AS tg,
+      (SELECT COUNT(*) FROM bot_leads l WHERE l.bot_id = b.id) leads FROM bots b ORDER BY b.ts DESC LIMIT 200`) };
+  }
+  if (b.step === "bot_set") {   // turn an assistant on/off, or extend it (e.g. after the customer paid)
+    const id = String(b.id || ""); if (!id) throw new Error("id חסר");
+    if (b.active !== undefined) await d.prepare("UPDATE bots SET active = ? WHERE id = ?").bind(b.active ? 1 : 0, id).run();
+    if (b.paid_until) await d.prepare("UPDATE bots SET trial_until = ? WHERE id = ?").bind(String(b.paid_until).slice(0, 10) + " 23:59:59", id).run();
+    return { ok: true };
+  }
+  if (b.step === "payment_add") {
+    const amount = Number(b.amount); if (!(amount > 0)) throw new Error("סכום לא תקין");
+    const business = String(b.business || "").trim().slice(0, 100); if (!business) throw new Error("שם העסק חסר");
+    const product = PRODUCTS.includes(b.product) ? b.product : "other";
+    const r = await d.prepare("INSERT INTO payments (paid_on, business, email, phone, product, amount, currency, method, receipt, report_id, note) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(/^\d{4}-\d\d-\d\d$/.test(b.paid_on || "") ? b.paid_on : new Date().toISOString().slice(0, 10), business, String(b.email || "").trim().slice(0, 120),
+        String(b.phone || "").replace(/[^\d+]/g, "").slice(0, 16), product, Math.round(amount * 100) / 100, ["ILS", "USD", "EUR"].includes(b.currency) ? b.currency : "ILS",
+        String(b.method || "").slice(0, 40), String(b.receipt || "").slice(0, 300), String(b.report_id || "").replace(/[^a-z0-9]/g, "").slice(0, 16), String(b.note || "").slice(0, 500)).run();
+    return { ok: true, id: r.meta && r.meta.last_row_id };
+  }
+  if (b.step === "payment_list") return { payments: await all("SELECT * FROM payments ORDER BY COALESCE(paid_on, date(ts)) DESC, id DESC LIMIT 500") };
+  if (b.step === "payment_void") {   // never delete money records; mark them void instead
+    await d.prepare("UPDATE payments SET void = ?, note = COALESCE(note,'') || ? WHERE id = ?").bind(b.undo ? 0 : 1, b.undo ? "" : " [בוטל " + new Date().toISOString().slice(0, 10) + "]", Number(b.id) || 0).run();
+    return { ok: true };
+  }
+  if (b.step === "report_contact") {   // attach email/phone to a report (for older reports or corrections)
+    await d.prepare("UPDATE reports_index SET email = ?, phone = ? WHERE report_id = ?").bind(String(b.email || "").trim().slice(0, 120), String(b.phone || "").replace(/[^\d+]/g, "").slice(0, 16), String(b.id || "")).run();
+    return { ok: true };
+  }
+  if (b.step === "reports_backfill") {   // reports made before the index existed
+    const rows = await all("SELECT id, ts, data FROM results WHERE rkey LIKE 'R|%' AND id NOT IN (SELECT report_id FROM reports_index) LIMIT 200");
+    for (const r of rows) { let x = {}; try { x = JSON.parse(r.data); } catch (_) {}
+      await d.prepare("INSERT OR IGNORE INTO reports_index (report_id, ts, business, domain, area, score, brand) VALUES (?,?,?,?,?,?,?)").bind(r.id, r.ts, x.business || "", x.domain || "", x.area || "", x.score || 0, x.brand ? x.brand.name : null).run(); }
+    return { ok: true, added: rows.length };
+  }
+  throw new Error("unknown step");
 }
 
 async function reportStep(env, b) {
@@ -842,7 +954,8 @@ async function reportStep(env, b) {
     if (Array.isArray(b.reuse_questions) && b.reuse_questions.length) prep.questions = b.reuse_questions.slice(0, 15);   // monthly: same questions, comparable
     const id = newId();
     const brand = b.brand && b.brand.name ? { name: String(b.brand.name).slice(0, 60), logo: /^https:\/\//.test(b.brand.logo || "") ? String(b.brand.logo).slice(0, 300) : "", color: /^#[0-9a-f]{6}$/i.test(b.brand.color || "") ? b.brand.color : "" } : null;
-    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null, brand });
+    const contact = { email: String(b.email || "").trim().slice(0, 120), phone: String(b.phone || "").replace(/[^\d+]/g, "").slice(0, 16) };
+    await save(id, { input, ...prep, engines: ids, settled: [], queue: ids.slice(), monitor_id: b.monitor_id || null, prev_id: b.prev_id || null, brand, contact });
     return { id, engines: ids, questions: prep.questions, category: prep.category };
   }
   const st = await load(String(b.id || ""));
@@ -871,6 +984,8 @@ async function reportStep(env, b) {
       if (prev) { r.changes = diffReports(JSON.parse(prev.data), r); r.prev_id = st.prev_id; }
     }
     r.id = await saveResult(env, st.input, r);   // readable at /report.html?id=...
+    if (r.id) await adminTables(d).then(() => d.prepare("INSERT OR REPLACE INTO reports_index (report_id, business, domain, area, email, phone, monitor_id, brand, score) VALUES (?,?,?,?,?,?,?,?,?)")
+      .bind(r.id, st.input.business, st.input.domain, st.input.area, (st.contact || {}).email || "", (st.contact || {}).phone || "", st.monitor_id || null, st.brand ? st.brand.name : null, r.score || 0).run()).catch(() => {});
     return { id: r.id, score: r.score, kit: !!r.kit, changes: r.changes || null };
   }
   throw new Error("unknown step");
@@ -1252,6 +1367,7 @@ export default {
           await d.prepare("INSERT INTO bots (id, business, facts, contact, owner_key) VALUES (?,?,?,?,?)").bind(id, String(b.business || "").trim().slice(0, 80), facts.slice(0, 8000), String(b.contact || "").trim().slice(0, 200), okey).run();
           return json({ ok: true, id, owner_url: `https://topanswerai.com/owner.html?bot=${id}&k=${okey}`, embed: `<script src="https://cited-engine.555666r0.workers.dev/widget.js" data-bot="${id}" defer></script>` }, env);
         }
+        if (String(b.step || "").startsWith("admin_") || ["payment_add", "payment_list", "payment_void", "report_contact", "reports_backfill", "bot_set"].includes(b.step)) return json(await adminStep(env, b), env);
         return json(await reportStep(env, b), env);
       }
       catch (e) { return json({ error: String((e && e.message) || e).slice(0, 300) }, env, 500); }
@@ -1267,13 +1383,13 @@ export default {
     if (url.pathname === "/api/result" && request.method === "GET") {
       const id = (url.searchParams.get("id") || "").replace(/[^a-z0-9]/g, "").slice(0, 16);
       const d = id && (await db(env).catch(() => null));
-      const row = d ? await d.prepare("SELECT data, ts FROM results WHERE id = ? AND ts > datetime('now','-90 days')").bind(id).first().catch(() => null) : null;
+      const row = d ? await d.prepare("SELECT data, ts FROM results WHERE id = ? AND (ts > datetime('now','-90 days') OR (rkey LIKE 'R|%' AND ts > datetime('now','-730 days')))").bind(id).first().catch(() => null) : null;
       if (!row) return json({ error: "הקישור לא נמצא או שפג תוקפו." }, env, 404);
       return json({ ...JSON.parse(row.data), id, shared: true }, env);
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v21", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v22", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {

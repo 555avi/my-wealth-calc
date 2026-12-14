@@ -21,6 +21,7 @@
 </head>
 <body>
 <div class="wrap">
+  <div style="text-align:left"><a href="/panel.html">← פאנל ניהול (לקוחות, כספים, חיפוש)</a></div>
   <h2>הפקת דוח מלא ללקוח</h2>
   <div style="color:#5b6478;font-size:14px">עמוד פנימי. כל דוח עולה כסף ב-OpenRouter, אז מפיקים רק ללקוח שילם.</div>
   <form id="kform" style="margin:0" onsubmit="event.preventDefault();try{localStorage.setItem('citedKey',$('key').value.trim());}catch(_){};$('ksaved').textContent='נשמר';">
@@ -31,6 +32,8 @@
   <input id="biz" placeholder="שם העסק">
   <input id="domain" placeholder="כתובת האתר" dir="ltr">
   <input id="area" placeholder="אזור (לא חובה)">
+  <input id="cemail" placeholder="מייל הלקוח (כדי למצוא את הדוח שוב)" dir="ltr">
+  <input id="cphone" placeholder="טלפון הלקוח (כדי לשלוח לו בוואטסאפ)" dir="ltr">
   <details style="margin-top:8px"><summary style="cursor:pointer">דוח במיתוג של סוכנות (לא חובה)</summary>
     <input id="bname" placeholder="שם הסוכנות">
     <input id="blogo" placeholder="קישור ללוגו (https://...)" dir="ltr">
@@ -70,7 +73,7 @@ $('go').onclick=async()=>{
   try{
     log("1/3 · קוראים את האתר ומנסחים שאלות…");
     const brand=$('bname').value.trim()?{name:$('bname').value.trim(),logo:$('blogo').value.trim(),color:$('bcolor').value.trim()}:null;
-    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value,brand});
+    const s=await step({step:"start",business:$('biz').value,domain:$('domain').value,area:$('area').value,brand,email:$('cemail').value.trim(),phone:$('cphone').value.trim()});
     log(`   ${s.questions.length} שאלות · תחום: ${s.category}`);
     log("2/3 · שואלים את המנועים:");
     for(const e of s.engines){
@@ -81,7 +84,7 @@ $('go').onclick=async()=>{
     const f=await step({step:"finish",id:s.id});
     const link="https://topanswerai.com/report.html?id="+f.id;
     log(`מוכן! ציון ${f.score}%${f.kit?"":" (בלי תוכן מוכן — כתיבת התוכן נכשלה)"}\n${link}`);
-    if($('mon').checked){await step({step:"monitor_add",business:$('biz').value,domain:$('domain').value,area:$('area').value,email:$('email').value,last_report:f.id});log("נוסף למעקב חודשי. הדוח הבא ייווצר לבד בעוד 30 יום.");}
+    if($('mon').checked){await step({step:"monitor_add",business:$('biz').value,domain:$('domain').value,area:$('area').value,email:$('email').value.trim()||$('cemail').value.trim(),last_report:f.id});log("נוסף למעקב חודשי. הדוח הבא ייווצר לבד בעוד 30 יום.");}
     window.open(link,"_blank");
   }catch(e){log("שגיאה: "+e.message);}
   $('go').disabled=false;

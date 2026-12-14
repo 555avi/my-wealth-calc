@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>TopAnswer — פאנל ניהול</title>
+  <style>
+    :root{--b:#3b5bfd;--line:#e4e7ef;--mut:#5b6478;--ok:#0f9d58;--bad:#d93025}
+    body{margin:0;background:#f6f7fb;color:#0f172a;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.6}
+    .wrap{max-width:980px;margin:0 auto;padding:16px}
+    header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    header h1{font-size:20px;margin:0;flex:1}
+    input,select,button,textarea{font:inherit;padding:9px 11px;border-radius:10px;border:1px solid var(--line);box-sizing:border-box;background:#fff}
+    button{background:var(--b);color:#fff;border:none;font-weight:700;cursor:pointer}
+    button.ghost{background:#fff;color:var(--b);border:1px solid #c7d2fe}
+    button.sm{padding:4px 9px;font-size:13px}
+    nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+    nav button{background:#fff;color:#0f172a;border:1px solid var(--line)}
+    nav button.on{background:var(--b);color:#fff;border-color:var(--b)}
+    .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+    .card .n{font-size:24px;font-weight:800}
+    .card .l{color:var(--mut);font-size:13px}
+    .box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;overflow-x:auto}
+    table{border-collapse:collapse;width:100%;font-size:14px}
+    th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+    th{color:var(--mut);font-weight:600;white-space:nowrap}
+    .mut{color:var(--mut);font-size:13px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+    .tag{display:inline-block;padding:1px 8px;border-radius:99px;background:#eef2ff;color:var(--b);font-size:12px;margin-inline-end:4px}
+    .void{opacity:.45;text-decoration:line-through}
+    #msg{min-height:22px;font-size:14px;margin-top:8px}
+    h3{margin:16px 0 6px;font-size:16px}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#3b5bfd"/><path d="M12 17a7 7 0 0 1 7-7h26a7 7 0 0 1 7 7v19a7 7 0 0 1-7 7H31l-11 10v-10h-1a7 7 0 0 1-7-7z" fill="#fff"/><path d="M28.5 18.5 35 15h3v24h-6V22.6l-3.5 1.8z" fill="#3b5bfd"/></svg>
+    <h1>פאנל ניהול</h1>
+    <a href="/admin.html" class="mut">הפקת דוח / יצירת עוזר ←</a>
+  </header>
+  <form id="kform" class="row" style="margin-top:10px" onsubmit="event.preventDefault();saveKey();">
+    <input name="username" autocomplete="username" value="admin@topanswerai.com" hidden readonly>
+    <input id="key" name="password" type="password" autocomplete="current-password" placeholder="מפתח הניהול (REPORT_KEY)" style="flex:1;min-width:220px">
+    <button type="submit">כניסה</button>
+  </form>
+  <div id="msg" class="mut"></div>
+
+  <div id="app" hidden>
+    <nav id="tabs">
+      <button data-t="ov" class="on">סקירה</button>
+      <button data-t="find">חיפוש לקוח</button>
+      <button data-t="cust">לקוחות</button>
+      <button data-t="pay">כספים</button>
+      <button data-t="bots">עוזרים</button>
+      <button data-t="leads">לידים</button>
+    </nav>
+
+    <section id="t-ov"></section>
+
+    <section id="t-find" hidden>
+      <form class="row" onsubmit="event.preventDefault();find();">
+        <input id="q" placeholder="מייל, טלפון, שם עסק, אתר או מזהה דוח" style="flex:1;min-width:220px">
+        <button>חפש</button>
+      </form>
+      <div class="mut" style="margin-top:6px">לקוח איבד את הדוח או את הקבלה? חפש אותו כאן ושלח לו שוב בוואטסאפ או במייל.</div>
+      <div id="findout"></div>
+    </section>
+
+    <section id="t-cust" hidden><div id="custout"></div></section>
+
+    <section id="t-pay" hidden>
+      <div class="box">
+        <h3 style="margin-top:0">רישום תשלום</h3>
+        <form id="payf" class="grid2" onsubmit="event.preventDefault();addPay();">
+          <input name="business" placeholder="שם העסק *" required>
+          <input name="amount" type="number" step="0.01" min="0" placeholder="סכום *" required>
+          <select name="currency"><option>ILS</option><option>USD</option><option>EUR</option></select>
+          <select name="product">
+            <option value="report">דוח מלא</option><option value="monitor">מעקב חודשי</option><option value="assistant">עוזר AI</option>
+            <option value="kit">ערכת תוכן</option><option value="bundle">חבילת צמיחה</option><option value="done_for_you">מתקנים בשבילך</option><option value="other">אחר</option>
+          </select>
+          <input name="paid_on" type="date">
+          <input name="method" placeholder="אמצעי (ביט, העברה, Paddle…)">
+          <input name="receipt" placeholder="מס׳ קבלה או קישור לקבלה">
+          <input name="email" placeholder="מייל הלקוח" dir="ltr">
+          <input name="phone" placeholder="טלפון הלקוח" dir="ltr">
+          <input name="report_id" placeholder="מזהה דוח (לא חובה)" dir="ltr">
+          <input name="note" placeholder="הערה">
+          <button>שמור תשלום</button>
+        </form>
+        <div class="mut">אין מחיקה של תשלומים. טעות מסמנים "בטל", וזה נשאר ברישום.</div>
+      </div>
+      <div id="payout"></div>
+    </section>
+
+    <section id="t-bots" hidden><div id="botsout"></div></section>
+    <section id="t-leads" hidden><div id="leadsout"></div></section>
+  </div>
+</div>
+<script>
+const API="https://cited-engine.555666r0.workers.dev/api/report";
+const $=(i)=>document.getElementById(i);
+const esc=(s)=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PROD={report:"דוח מלא",monitor:"מעקב חודשי",assistant:"עוזר AI",kit:"ערכת תוכן",bundle:"חבילת צמיחה",done_for_you:"מתקנים בשבילך",other:"אחר"};
+const SYM={ILS:"₪",USD:"$",EUR:"€"};
+const money=(a,c)=>(SYM[c]||"")+Number(a||0).toLocaleString("he-IL",{maximumFractionDigits:2});
+const day=(t)=>t?String(t).slice(0,10).split("-").reverse().join("."):"";
+const msg=(t,bad)=>{$('msg').textContent=t||"";$('msg').style.color=bad?"var(--bad)":"var(--mut)";};
+async function api(body){
+  const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","X-Report-Key":$('key').value.trim()},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({error:"HTTP "+r.status}));
+  if(r.status===401) throw new Error("המפתח לא נכון");
+  if(!r.ok||d.error) throw new Error(d.error||("HTTP "+r.status)); return d;
+}
+function waLink(phone,text){let p=String(phone||"").replace(/\D/g,"");if(!p)return"";if(p.startsWith("0"))p="972"+p.slice(1);return "https://wa.me/"+p+"?text="+encodeURIComponent(text);}
+const reportUrl=(id)=>"https://topanswerai.com/report.html?id="+id;
+function sendLinks(r){
+  const url=reportUrl(r.report_id), t=`שלום, זה הקישור לדוח של ${r.business} מ-TopAnswer:\n${url}`;
+  const wa=waLink(r.phone,t);
+  return `<a href="${url}" target="_blank" rel="noopener">פתח</a>
+    · <a href="#" onclick="navigator.clipboard.writeText('${url}');msg('הקישור הועתק');return false">העתק</a>
+    ${wa?` · <a href="${esc(wa)}" target="_blank" rel="noopener">וואטסאפ</a>`:""}
+    ${r.email?` · <a href="mailto:${esc(r.email)}?subject=${encodeURIComponent("הדוח שלך מ-TopAnswer")}&body=${encodeURIComponent(t)}">מייל</a>`:""}
+    · <a href="#" onclick="editContact('${r.report_id}');return false">עדכן פרטים</a>`;
+}
+function table(cols,rows,cls){
+  if(!rows||!rows.length) return '<div class="mut">אין עדיין.</div>';
+  return `<table><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr>${rows.map(r=>`<tr class="${cls?cls(r):""}">${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</table>`;
+}
+
+async function saveKey(){
+  try{await api({step:"admin_overview"});}catch(e){msg(e.message,true);return;}
+  try{localStorage.setItem('citedKey',$('key').value.trim());}catch(_){}
+  $('kform').hidden=true; $('app').hidden=false; msg(""); show("ov");
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+function show(t){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+  document.querySelectorAll('section[id^="t-"]').forEach(s=>s.hidden=s.id!=="t-"+t);
+  ({ov:loadOv,cust:loadCust,pay:loadPay,bots:loadBots,leads:loadLeads,find:()=>$('q').focus()})[t]();
+}
+async function loadOv(){
+  const el=$('t-ov'); el.innerHTML='<div class="mut">טוען…</div>';
+  try{const o=await api({step:"admin_overview"});
+    const rev=(a)=>a.length?a.map(x=>money(x.total,x.currency)).join(" + "):"₪0";
+    el.innerHTML=`<div class="cards">
+      <div class="card"><div class="n">${rev(o.revenue.month)}</div><div class="l">הכנסות החודש</div></div>
+      <div class="card"><div class="n">$${Number(o.spend_usd.month).toFixed(2)}</div><div class="l">עלות AI החודש (OpenRouter)</div></div>
+      <div class="card"><div class="n">${rev(o.revenue.all)}</div><div class="l">הכנסות מההתחלה</div></div>
+      <div class="card"><div class="n">${o.reports.d30}</div><div class="l">דוחות מלאים ב-30 יום (סה״כ ${o.reports.all})</div></div>
+      <div class="card"><div class="n">${o.monitors_active}</div><div class="l">במעקב חודשי פעיל</div></div>
+      <div class="card"><div class="n">${o.bots.active}</div><div class="l">עוזרי AI פעילים (${o.bots.trial} בניסיון)</div></div>
+      <div class="card"><div class="n">${o.checks.today} / ${o.checks.d7} / ${o.checks.d30}</div><div class="l">בדיקות חינם: היום / 7 / 30 יום</div></div>
+      <div class="card"><div class="n">${o.leads.d30}</div><div class="l">לידים ב-30 יום (סה״כ ${o.leads.all})</div></div>
+      <div class="card"><div class="n">${o.bot_leads_d30}</div><div class="l">פניות שהעוזרים אספו ב-30 יום</div></div>
+    </div>
+    <div class="box"><h3 style="margin-top:0">הכנסות לפי מוצר</h3>${table([["מוצר",r=>PROD[r.product]||esc(r.product)],["סה״כ",r=>money(r.total,r.currency)],["עסקאות",r=>r.n]],o.revenue.by_product)}</div>
+    <div class="box"><h3 style="margin-top:0">עלות AI לפי יום (30 יום)</h3><div class="mut">נרשם מכאן והלאה. עלות לפני v22 לא נמדדה, ואת היתרה המדויקת רואים ב-OpenRouter.</div>${table([["יום",r=>day(r.day)],["$",r=>Number(r.usd).toFixed(4)],["קריאות",r=>r.calls]],o.spend_usd.by_day)}</div>
+    <div class="box"><h3 style="margin-top:0">בדיקות חינם אחרונות</h3>${table([["תאריך",r=>day(r.ts)],["עסק",r=>esc(r.business)],["אתר",r=>esc(r.domain)],["אזור",r=>esc(r.area)],["ציון",r=>r.ok?r.score+"%":"נכשל"]],o.recent_checks)}</div>`;
+  }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+async function find(){
+  const out=$('findout'); out.innerHTML='<div class="mut">מחפש…</div>';
+  try{const r=await api({step:"admin_search",q:$('q').value});
+    lastReports=Object.fromEntries((r.reports||[]).map(x=>[x.report_id,x]));
+    out.innerHTML=`<div class="box"><h3 style="margin-top:0">דוחות</h3>${table([["תאריך",x=>day(x.ts)],["עסק",x=>esc(x.business)+(x.brand?` <span class="tag">${esc(x.brand)}</span>`:"")],["קשר",x=>esc(x.email)+"<br>"+esc(x.phone)],["ציון",x=>x.score+"%"],["שליחה ללקוח",sendLinks]],r.reports)}</div>
+    <div class="box"><h3 style="margin-top:0">תשלומים וקבלות</h3>${payTable(r.payments)}</div>
+    <div class="box"><h3 style="margin-top:0">מעקב חודשי</h3>${monTable(r.monitors)}</div>
+    <div class="box"><h3 style="margin-top:0">עוזרי AI</h3>${botTable(r.bots)}</div>
+    <div class="box"><h3 style="margin-top:0">לידים</h3>${leadTable(r.leads)}</div>`;
+  }catch(e){out.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+let lastReports={};
+async function editContact(id){
+  const r=lastReports[id]||{}; const phone=r.phone||"";
+  const e=prompt("מייל הלקוח:",r.email||""); if(e===null)return; const p=prompt("טלפון הלקוח:",phone); if(p===null)return;
+  try{await api({step:"report_contact",id,email:e,phone:p});msg("עודכן");find();}catch(x){msg(x.message,true);}
+}
+async function loadCust(){
+  const el=$('custout'); el.innerHTML='<div class="mut">טוען…</div>';
+  try{const r=await api({step:"admin_customers"});
+    el.innerHTML=`<div class="box">${table([["עסק",x=>`<a href="#" onclick="$('q').value=this.textContent;show('find');find();return false">${esc(x.business)}</a>`],["מייל",x=>esc(x.email)],["טלפון",x=>esc(x.phone)],["מה יש לו",x=>String(x.kinds||"").split(",").map(k=>`<span class="tag">${({payment:"שילם",report:"דוח",monitor:"מעקב",assistant:"עוזר"})[k]||esc(k)}</span>`).join("")],["פעילות אחרונה",x=>day(x.last)]],r.customers)}</div>
+    <div class="row" style="margin-top:8px"><button class="ghost sm" onclick="backfill()">משוך דוחות ישנים לרשימה</button></div>`;
+  }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+async function backfill(){try{const r=await api({step:"reports_backfill"});msg(`נוספו ${r.added} דוחות`);loadCust();}catch(e){msg(e.message,true);}}
+function payTable(rows){
+  return table([["תאריך",x=>day(x.paid_on||x.ts)],["עסק",x=>esc(x.business)],["מוצר",x=>PROD[x.product]||esc(x.product)],["סכום",x=>money(x.amount,x.currency)],["אמצעי",x=>esc(x.method)],
+    ["קבלה",x=>/^https?:\/\//.test(x.receipt||"")?`<a href="${esc(x.receipt)}" target="_blank" rel="noopener">קבלה</a>`:esc(x.receipt)],
+    ["קשר",x=>esc(x.email)+"<br>"+esc(x.phone)],["",x=>(x.report_id?`<a href="${reportUrl(x.report_id)}" target="_blank" rel="noopener">דוח</a> · `:"")+`<a href="#" onclick="voidPay(${x.id},${x.void?1:0});return false">${x.void?"שחזר":"בטל"}</a>`]],rows,x=>x.void?"void":"");
+}
+async function loadPay(){
+  const el=$('payout'); el.innerHTML='<div class="mut">טוען…</div>';
+  try{const r=await api({step:"payment_list"});
+    const tot={};(r.payments||[]).filter(p=>!p.void).forEach(p=>{tot[p.currency]=(tot[p.currency]||0)+p.amount;});
+    el.innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h3 style="margin:0">כל התשלומים</h3><span class="mut">סה״כ: ${Object.entries(tot).map(([c,a])=>money(a,c)).join(" + ")||"₪0"}</span>
+      <button class="ghost sm" onclick='csv(${JSON.stringify(JSON.stringify(r.payments||[]))})'>הורד לאקסל (CSV)</button></div>${payTable(r.payments)}</div>`;
+  }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+function csv(js){
+  const rows=JSON.parse(js), cols=["id","paid_on","business","product","amount","currency","method","receipt","email","phone","report_id","note","void"];
+  const q=(v)=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+  const blob=new Blob(["﻿"+[cols.join(",")].concat(rows.map(r=>cols.map(c=>q(r[c])).join(","))).join("\n")],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="topanswer-payments-"+new Date().toISOString().slice(0,10)+".csv";a.click();
+}
+async function addPay(){
+  const f=Object.fromEntries(new FormData($('payf')).entries());
+  try{await api({step:"payment_add",...f});$('payf').reset();msg("התשלום נשמר");loadPay();}catch(e){msg(e.message,true);}
+}
+async function voidPay(id,isVoid){
+  if(!isVoid&&!confirm("לסמן את התשלום כמבוטל? הוא יישאר ברישום."))return;
+  try{await api({step:"payment_void",id,undo:!!isVoid});loadPay();}catch(e){msg(e.message,true);}
+}
+function monTable(rows){return table([["עסק",x=>esc(x.business)],["מייל",x=>esc(x.email)],["מצב",x=>x.active?"פעיל":"מושהה"],["הדוח הבא",x=>day(x.next_run)],["דוח אחרון",x=>x.last_report?`<a href="${reportUrl(x.last_report)}" target="_blank" rel="noopener">פתח</a>`:""]],rows);}
+function ownerUrl(x){return x.owner_key?`https://topanswerai.com/owner.html?bot=${x.id}&k=${x.owner_key}`:"";}
+function botTable(rows){
+  return table([["עסק",x=>esc(x.business)],["קשר",x=>esc(x.email)+"<br>"+esc(x.contact)],["מצב",x=>!x.active?"כבוי":(x.trial_until&&new Date(x.trial_until.replace(" ","T")+"Z")<new Date()?"<b style='color:var(--bad)'>פג תוקף</b>":"פעיל")],
+    ["בתוקף עד",x=>day(x.trial_until)||"ללא הגבלה"],["לידים",x=>x.leads==null?"":x.leads],["טלגרם",x=>x.tg?"מחובר":"—"],
+    ["",x=>`${ownerUrl(x)?`<a href="#" onclick="navigator.clipboard.writeText('${ownerUrl(x)}');msg('קישור עמוד הלידים של הלקוח הועתק');return false">קישור לבעל העסק</a> · `:""}
+      <a href="#" onclick="extendBot('${x.id}');return false">הארך</a> · <a href="#" onclick="toggleBot('${x.id}',${x.active?0:1});return false">${x.active?"כבה":"הפעל"}</a>`]],rows);
+}
+async function loadBots(){
+  const el=$('botsout'); el.innerHTML='<div class="mut">טוען…</div>';
+  try{const r=await api({step:"admin_bots"});el.innerHTML=`<div class="box">${botTable(r.bots)}</div>`;}catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+async function extendBot(id){
+  const d=new Date();d.setMonth(d.getMonth()+1);
+  const v=prompt("פעיל עד תאריך (שנה-חודש-יום):",d.toISOString().slice(0,10)); if(!v)return;
+  if(!/^\d{4}-\d\d-\d\d$/.test(v)){msg("תאריך לא תקין",true);return;}
+  try{await api({step:"bot_set",id,paid_until:v,active:true});msg("עודכן");loadBots();}catch(e){msg(e.message,true);}
+}
+async function toggleBot(id,on){try{await api({step:"bot_set",id,active:!!on});loadBots();}catch(e){msg(e.message,true);}}
+function leadTable(rows){return table([["תאריך",x=>day(x.ts)],["מייל",x=>`<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>`],["עסק",x=>esc(x.business)],["מה ביקש",x=>esc(x.plan||x.source)],["ציון",x=>x.score?x.score+"%":""]],rows);}
+async function loadLeads(){
+  const el=$('leadsout'); el.innerHTML='<div class="mut">טוען…</div>';
+  try{const r=await api({step:"admin_leads"});
+    el.innerHTML=`<div class="box"><h3 style="margin-top:0">לידים מהאתר שלנו</h3>${leadTable(r.leads)}</div>
+    <div class="box"><h3 style="margin-top:0">פניות שהעוזרים אספו אצל הלקוחות</h3>${table([["תאריך",x=>day(x.ts)],["אצל",x=>esc(x.business)],["שם",x=>esc(x.name)],["טלפון",x=>esc(x.phone)],["פרטים",x=>esc(x.note)]],r.bot_leads)}</div>`;
+  }catch(e){el.innerHTML=`<div class="mut" style="color:var(--bad)">${esc(e.message)}</div>`;}
+}
+try{const k=localStorage.getItem('citedKey');if(k){$('key').value=k;saveKey();}}catch(_){}
+</script>
+</body>
+</html>
