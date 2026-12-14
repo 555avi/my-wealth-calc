@@ -175,7 +175,7 @@
     .inrow{display:flex;gap:10px;flex-wrap:wrap}
     #orderDlg input:not([type=checkbox]),#orderDlg textarea{width:100%;box-sizing:border-box;background:#fff;border:1px solid #cfd6e6;color:var(--txt);border-radius:12px;padding:11px 13px;font-size:16px;font-family:inherit;min-height:46px}
     #orderDlg::backdrop{background:rgba(15,23,42,.55)}
-    #orderDlg{max-height:calc(100vh - 24px);overflow:auto}
+    #orderDlg{max-height:calc(100vh - 24px);overflow:auto;margin:auto;inset:0}
     .checker input,.cta input,.wl input{flex:1 1 180px;background:#fff;border:1px solid #cfd6e6;color:var(--txt);border-radius:12px;padding:13px 14px;font-size:16px;font-family:inherit;min-height:48px}
     input:focus{outline:3px solid rgba(59,91,253,.25);border-color:var(--accent)}
     .btn{background:linear-gradient(135deg,var(--accent),#5b3dfd);color:#fff;border:none;border-radius:12px;padding:13px 24px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;min-height:48px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
@@ -676,7 +676,7 @@ function openOrder(p){
   document.getElementById('oTitle').textContent=PRODUCTS_UI[p][0]; document.getElementById('oPrice').textContent=PRODUCTS_UI[p][1];
   const v=(id)=>(document.getElementById(id)||{}).value||'';
   if(!f.business.value)f.business.value=(LAST_DATA&&LAST_DATA.business)||v('biz'); if(!f.domain.value)f.domain.value=(LAST_DATA&&LAST_DATA.domain)||v('domain'); if(!f.area.value)f.area.value=v('area');
-  document.getElementById('oErr').textContent=''; document.getElementById('oDone').hidden=true; f.hidden=false;
+  document.getElementById('oErr').textContent=''; document.getElementById('oDone').hidden=true; f.style.display='grid';
   const dlg=document.getElementById('orderDlg'); if(dlg.showModal)dlg.showModal(); else dlg.setAttribute('open','');
   setTimeout(()=>f.business.value?f.name.focus():f.business.focus(),50);
 }
@@ -687,7 +687,7 @@ document.getElementById('orderForm').onsubmit=async(e)=>{
   try{
     const r=await fetch(WORKER.replace('/api/check','/api/order'),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product:f.product.value,business:f.business.value,domain:f.domain.value,area:f.area.value,name:f.name.value,phone:f.phone.value,email:f.email.value,note:f.note.value,terms:true,check_id:(LAST_DATA&&LAST_DATA.id)||''})});
     const d=await r.json(); if(!r.ok||d.error) throw new Error(d.error||'שגיאה');
-    f.hidden=true; const done=document.getElementById('oDone'); done.hidden=false;
+    f.style.display='none'; const done=document.getElementById('oDone'); done.hidden=false;
     document.getElementById('oNum').textContent=d.id;
   }catch(x){err.textContent=x.message||'משהו השתבש. נסו שוב, או כתבו לנו בוואטסאפ.';}
   btn.disabled=false;
