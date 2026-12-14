@@ -32,6 +32,7 @@
 
   <div class="card">
     <div class="grid">
+      <div><b>אוסף לידים</b><div class="muted">מי שרוצה תור משאיר שם וטלפון, ואתם רואים את הפנייה עם כל השיחה.</div></div>
       <div><b>לא ממציא</b><div class="muted">עונה רק מהמידע שלכם. מה שהוא לא יודע, הוא אומר שאין לו ומפנה אליכם.</div></div>
       <div><b>מוכן בשתי דקות</b><div class="muted">כותבים מידע על העסק, מקבלים שורת קוד אחת, מדביקים באתר.</div></div>
       <div><b>בכל אתר</b><div class="muted">וורדפרס, וויקס, אתר שבנה לכם מישהו. מתאים גם לטלפון.</div></div>
@@ -58,7 +59,8 @@
 
   <div class="card" id="done" style="display:none">
     <h2>✓ העוזר מוכן</h2>
-    <div class="muted">נפתח עכשיו בפינת המסך, עם המידע שלכם. נסו לשאול אותו משהו.</div>
+    <div class="muted">נפתח עכשיו בפינת המסך, עם המידע שלכם. נסו לשאול אותו משהו, או לבקש תור.</div>
+    <div style="background:#e9f8ef;border-radius:10px;padding:12px;margin-top:12px"><b>הלידים שלכם:</b> כשמבקר מבקש תור, העוזר מבקש ממנו שם וטלפון. את הפניות רואים בעמוד האישי שלכם. <b>שמרו את הקישור</b>, רק איתו נכנסים:<div style="margin-top:6px"><a id="ownerLink" target="_blank" rel="noopener" style="word-break:break-all"></a></div></div>
     <h3 style="font-size:16px;margin:14px 0 4px">להדבקה באתר (לפני <code>&lt;/body&gt;</code>)</h3>
     <pre id="embed"></pre>
     <button class="ghost" id="copy">העתקת הקוד</button>
@@ -81,6 +83,7 @@ $('go').onclick=async()=>{
     const r=await fetch(API+'/api/bot_trial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({business:$('business').value,contact:$('contact').value,facts:$('facts').value,email:$('email').value,consent:$('consent').checked})});
     const d=await r.json(); if(!r.ok||d.error)throw new Error(d.error||'לא הצלחנו ליצור את העוזר.');
     $('embed').textContent=d.embed; $('done').style.display='block';
+    $('ownerLink').href=d.owner_url; $('ownerLink').textContent=d.owner_url;
     $('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(d.embed).then(()=>{$('copy').textContent='הועתק ✓'});
     document.querySelectorAll('script[data-bot]').forEach(x=>x.remove()); document.querySelectorAll('body > div[style*="position:fixed"]').forEach(x=>x.remove());
     const s=loadWidget(d.id,$('business').value.trim()); s.onload=()=>window.citedOpen&&window.citedOpen();

@@ -80,7 +80,7 @@ $('list').onclick=async()=>{
 };
 $('mkbot').onclick=async()=>{
   try{const d=await step({step:"bot_create",business:$('bbiz').value,contact:$('bcontact').value,facts:$('bfacts').value,from_report:$('brep').value.trim()||null});
-    $('botout').textContent="מוכן. הקוד להדבקה באתר הלקוח (לפני </body>):\n"+d.embed;}
+    $('botout').textContent="מוכן. הקוד להדבקה באתר הלקוח (לפני </body>):\n"+d.embed+"\n\nעמוד הלידים של הלקוח (לשלוח לו):\n"+d.owner_url;}
   catch(e){$('botout').textContent="שגיאה: "+e.message;}
 };
 async function stopMon(id){await step({step:"monitor_stop",id});$('list').onclick();}

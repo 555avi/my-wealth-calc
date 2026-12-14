@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>הלידים מהעוזר — Cited</title>
+  <style>
+    :root{--bg:#f6f7fb;--ink:#0f172a;--muted:#5b6478;--line:#e4e7ef;--accent:#3b5bfd;--good:#12a150}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Rubik,Arial,sans-serif;line-height:1.6}
+    .wrap{max-width:760px;margin:0 auto;padding:20px 16px 50px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+    .muted{color:var(--muted)}
+    .lead{border-bottom:1px solid var(--line);padding:12px 0}
+    .act{display:inline-block;border-radius:8px;padding:6px 11px;font-size:13.5px;font-weight:700;text-decoration:none;margin-left:6px}
+    pre{white-space:pre-wrap;word-break:break-all;background:#0f172a;color:#e2e8f0;border-radius:10px;padding:10px;font-size:12.5px;direction:ltr;text-align:left}
+    details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="muted">Cited · עוזר AI</div>
+  <h1 id="title" style="margin:4px 0">הלידים מהעוזר</h1>
+  <div id="sub" class="muted"></div>
+  <div class="card"><b>שמרו את הקישור לעמוד הזה</b> (למשל במועדפים). רק מי שיש לו את הקישור רואה את הלידים.</div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:19px">פניות</h2><span class="muted" id="count"></span></div><div id="leads">טוען…</div></div>
+  <div class="card"><details><summary>הקוד להדבקה באתר</summary><pre id="embed"></pre></details></div>
+</div>
+<script>
+const API="https://cited-engine.555666r0.workers.dev/api/bot_owner";
+const esc=(s)=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const q=new URLSearchParams(location.search);
+async function load(){
+  try{
+    const r=await fetch(API+'?bot='+encodeURIComponent(q.get('bot')||'')+'&k='+encodeURIComponent(q.get('k')||''));
+    const d=await r.json(); if(!r.ok||d.error)throw new Error(d.error||'');
+    document.getElementById('title').textContent='הלידים של '+d.business;
+    let sub='';
+    if(d.trial_until){const t=new Date(d.trial_until.replace(' ','T')+'Z');const days=Math.ceil((t-Date.now())/86400000);sub=days>0?`ניסיון חינם: נשארו ${days} ימים`:'הניסיון החינמי הסתיים, והעוזר כבוי באתר.';}
+    document.getElementById('sub').textContent=sub;
+    document.getElementById('embed').textContent=d.embed;
+    document.getElementById('count').textContent=d.leads.length+' פניות';
+    document.getElementById('leads').innerHTML=d.leads.length?d.leads.map(l=>{
+      const when=new Date(l.ts.replace(' ','T')+'Z').toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jerusalem'});
+      const intl='972'+l.phone.slice(1);
+      return `<div class="lead"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(l.name)}</b><span class="muted" style="font-size:13px">${esc(when)}</span></div>
+        <div dir="ltr" style="text-align:right;margin:2px 0">${esc(l.phone)}</div>${l.note?`<div style="font-size:14px">🕒 ${esc(l.note)}</div>`:''}
+        <div style="margin-top:6px"><a class="act" style="background:var(--accent);color:#fff" href="tel:${esc(l.phone)}">חיוג</a><a class="act" style="background:#25d366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${intl}">וואטסאפ</a></div>
+        ${l.convo?`<details style="margin-top:6px"><summary>השיחה עם העוזר</summary><div style="white-space:pre-wrap;font-size:13px;background:#f1f3f9;border-radius:8px;padding:8px;margin-top:4px">${esc(l.convo)}</div></details>`:''}</div>`;}).join(''):'<div class="muted">עדיין אין פניות. כשמבקר ישאיר שם וטלפון אצל העוזר, הפנייה תופיע כאן.</div>';
+  }catch(e){document.getElementById('leads').textContent=e.message||'לא הצלחנו לטעון.';}
+}
+load(); setInterval(load,60000);
+</script>
+</body>
+</html>
