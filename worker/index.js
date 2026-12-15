@@ -291,7 +291,7 @@ async function planCheck(env, id, { business, domain, area, n, siteText, field }
       input: `A business: name "${business}"${field ? `, the owner says it sells / does: "${field}"` : ""}, website ${domain || "(none)"}, area ${area || "(unspecified)"}.${siteText ? ` Website content: """${siteText}"""` : ""}
 1) Identify what this business or organization actually offers people (a service, product, cause, community, information or donations), as a short Hebrew category that people would search for. ${field ? "The owner's description is the most reliable source." : "Use the website content if given, and the common meaning of words in the business name (for example גלידה = ice cream)."}
 2) site_matches: false if the website content is clearly about a different business or a different field than the name${field ? " and the owner's description" : ""} (for example a wrong address), otherwise true. site_about: what the website is about, in a few Hebrew words.
-3) Write ${n} natural questions a real person would ask an AI assistant when looking for what this business or organization offers${area ? " in " + area : ""}, in Hebrew, varied (general, price or cost, urgency). The questions must make sense for this kind of business or organization. Do NOT put the brand name in the questions.
+3) Write ${n} natural questions a real person would ask an AI assistant when looking for what this business or organization offers${area ? " in " + area : ""}, in the language the business's customers use: Hebrew by default, but Arabic if the website content or the owner's description is mainly in Arabic. Varied (general, price or cost, urgency). The questions must make sense for this kind of business or organization. Do NOT put the brand name in the questions.
 4) rivals: up to 5 real, well-known businesses or organizations of the same kind${area ? " in or near " + area : ""} that people might choose instead. Only names you are confident exist; an empty list is fine. Do not invent.
 Return JSON only: {"category":"...","site_matches":true,"site_about":"...","questions":["...","..."],"rivals":["..."]}`,
     });
@@ -1198,7 +1198,7 @@ async function getBot(env, id) {
 async function assist(env, bot, messages) {
   const turns = (Array.isArray(messages) ? messages : []).slice(-10)
     .map((m) => `${m.role === "assistant" ? "עוזר" : "לקוח"}: ${String(m.content || "").slice(0, 600)}`).join("\n");
-  const input = `אתה העוזר הווירטואלי באתר של "${bot.business}". ענה בעברית, קצר, חם ומדויק (עד 4 משפטים).
+  const input = `אתה העוזר הווירטואלי באתר של "${bot.business}". ענה בשפה שבה הלקוח כותב (עברית, ערבית, אנגלית או רוסית), קצר, חם ומדויק (עד 4 משפטים).
 כללים:
 - ענה רק על סמך העובדות שבין המרכאות. אל תמציא מחירים, שעות, שמות, הבטחות או מידע רפואי/משפטי.
 - אם התשובה לא מופיעה בעובדות, אמור שאין לך את המידע והפנה ליצירת קשר: ${bot.contact || "דרך פרטי הקשר באתר"}.
@@ -1240,7 +1240,7 @@ async function reportAdvisor(env, r, messages) {
     .map((m) => `${m.role === "assistant" ? "יועץ" : "לקוח"}: ${String(m.content || "").replace(/<<<\/?COPY[^>]*>>>/g, "").slice(0, 800)}`).join("\n");
   const input = `אתה היועץ האישי של TopAnswer. הלקוח קנה דוח נראות AI לעסק שלו. התפקיד שלך: שהלקוח יבין את הדוח ויישם אותו, כאילו יש לו מומחה צמוד.
 איך לענות:
-- עברית בלבד (שמות מותגים ומונחים כמו Schema או robots.txt מותר באנגלית). בלי ערבית ובלי שפות אחרות.
+- ענה בשפה שבה הלקוח כתב את ההודעה האחרונה שלו (עברית, ערבית, אנגלית או רוסית). בעברית: עברית בלבד, בלי מילים בערבית. שמות מותגים ומונחים כמו Schema או robots.txt מותר באנגלית.
 - קצר וברור: פסקה קצרה, ואז צעדים ממוספרים אם צריך. בלי הקדמות כמו "שאלה מצוינת".
 - כל מונח מקצועי מסבירים במשפט אחד פשוט בפעם הראשונה.
 - מסתמכים רק על הדוח שבין המרכאות. לא ממציאים נתונים, מחירים, שמות או תוצאות, ולא מבטיחים שה-AI ימליץ.
@@ -1259,11 +1259,14 @@ ${turns}
 יועץ:`;
   const model = env.ADVISOR_MODEL || env.GEMINI_ENGINE_MODEL || D.GEMINI_ENGINE_MODEL;
   let text = "";
-  for (let i = 0; i < 2; i++) {   // the light model sometimes slips into Arabic letters: ask once more, then clean
-    text = String(await callGemini(env, { model, input, web: false }) || "").replace(/^יועץ:\s*/, "").trim();
-    if (!/[\u0600-\u06FF]/.test(text)) break;
+  // Arabic is welcome when the customer writes Arabic. In a Hebrew conversation, stray Arabic letters are a model slip: ask once more, then clean.
+  const last = String(((Array.isArray(messages) ? messages : []).filter((m) => m.role !== "assistant").slice(-1)[0] || {}).content || "");
+  const arabicUser = (last.match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length > (last.match(/[\u0590-\u05FF]/g) || []).length;
+  for (let i = 0; i < 2; i++) {
+    text = String(await callGemini(env, { model, input, web: false }) || "").replace(/^(יועץ|مستشار):\s*/, "").trim();
+    if (arabicUser || !/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text)) break;
   }
-  text = text.replace(/[\u0600-\u06FF]+/g, "").replace(/[ \t]{2,}/g, " ");
+  if (!arabicUser) text = text.replace(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g, "").replace(/[ \t]{2,}/g, " ");
   return { reply: text.slice(0, 4000) };
 }
 // Israeli phone: mobile 05X-XXXXXXX or landline 0X-XXXXXXX (also +972)
@@ -1768,7 +1771,7 @@ export default {
     }
     if (url.pathname === "/api/health") {
       const ids = liveEngineIds(env);
-      return json({ ok: true, version: "v33", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
+      return json({ ok: true, version: "v34", live_engines: ids, provider_count: ids.length, email: !!env.BREVO_API_KEY, database: !!env.DB, turnstile: !!env.TURNSTILE_SECRET, report: !!env.REPORT_KEY, free_engine: !!env.GEMINI_API_KEY, telegram: !!env.TELEGRAM_BOT_TOKEN }, env);
     }
 
     if (url.pathname === "/api/check" && request.method === "POST") {
